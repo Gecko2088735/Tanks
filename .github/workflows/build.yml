@@ -27,6 +27,7 @@ jobs:
         run: npm test
 
       - name: Build the installer and the portable exe
+        shell: bash
         run: npx electron-builder --win --x64 --publish never -c.win.signAndEditExecutable=true
 
       - name: Keep the files on this run page
