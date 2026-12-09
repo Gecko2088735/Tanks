@@ -1,0 +1,48 @@
+name: Build Windows game
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Run the automated tests
+        run: npm test
+
+      - name: Build the installer and the portable exe
+        run: npx electron-builder --win --x64 --publish never -c.win.signAndEditExecutable=true
+
+      - name: Keep the files on this run page
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tanks-Windows
+          path: |
+            dist/Tanks-Setup.exe
+            dist/Tanks-Portable.exe
+
+      - name: Publish a release with the download links
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" dist/Tanks-Setup.exe dist/Tanks-Portable.exe \
+            --title "Tanks $TAG" \
+            --notes "Tanks by Swiftness. Download Tanks-Setup.exe to install, or Tanks-Portable.exe to play without installing."
