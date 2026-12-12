@@ -16,7 +16,8 @@
     "test": "node --test \"tests/*.test.js\"",
     "icon": "node tools/make-icon.js",
     "shots": "xvfb-run -a electron --no-sandbox --disable-gpu tools/autoshot-main.js",
-    "dist": "electron-builder --win --x64 --publish never"
+    "dist": "electron-builder --win --x64 --publish never",
+    "dist:mac": "electron-builder --mac --publish never"
   },
   "build": {
     "appId": "com.swiftness.tanks",
@@ -60,6 +61,26 @@
     },
     "portable": {
       "artifactName": "Tanks-Portable.exe"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.games",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Tanks-Mac-${arch}.dmg"
+    },
+    "dmg": {
+      "title": "Tanks"
     }
   },
   "devDependencies": {

@@ -18,7 +18,12 @@ function createWindow() {
     backgroundColor: '#0d0905', title: 'Tanks', autoHideMenuBar: true, show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
   });
-  Menu.setApplicationMenu(null);
+  if (process.platform === 'darwin') {
+    // macOS needs an app menu so Cmd+Q, Cmd+H and Cmd+M work.
+    Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'windowMenu' }]));
+  } else {
+    Menu.setApplicationMenu(null);
+  }
   win.once('ready-to-show', () => win.show());
   win.webContents.on('console-message', (...args) => {
     // Electron changed this event's shape across versions, so accept both.

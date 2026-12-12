@@ -1,4 +1,4 @@
-name: Build Windows game
+name: Build Windows and Mac games
 
 on:
   push:
@@ -10,40 +10,64 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-
       - name: Install
         run: npm ci
-
       - name: Run the automated tests
         run: npm test
-
       - name: Build the installer and the portable exe
         shell: bash
         run: npx electron-builder --win --x64 --publish never -c.win.signAndEditExecutable=true
-
-      - name: Keep the files on this run page
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: Tanks-Windows
           path: |
             dist/Tanks-Setup.exe
             dist/Tanks-Portable.exe
 
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Run the automated tests
+        run: npm test
+      - name: Build the Mac dmg files
+        run: npx electron-builder --mac --arm64 --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tanks-Mac
+          path: |
+            dist/Tanks-Mac-arm64.dmg
+            dist/Tanks-Mac-x64.dmg
+
+  release:
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
       - name: Publish a release with the download links
-        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          ls -la files
           TAG="v1.0.${{ github.run_number }}"
-          gh release create "$TAG" dist/Tanks-Setup.exe dist/Tanks-Portable.exe \
+          gh release create "$TAG" files/* \
             --title "Tanks $TAG" \
-            --notes "Tanks by Swiftness. Download Tanks-Setup.exe to install, or Tanks-Portable.exe to play without installing."
+            --notes "Tanks by Swiftness. Windows: Tanks-Setup.exe installs, Tanks-Portable.exe runs without installing. Mac: Tanks-Mac-arm64.dmg for Apple Silicon (M1 and newer), Tanks-Mac-x64.dmg for Intel Macs."

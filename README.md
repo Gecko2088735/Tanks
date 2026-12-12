@@ -9,7 +9,7 @@ A top-down tank arena game by Swiftness. Everything (art, sound, music) is made 
 - Drop a mine: B
 - Pause: P or Esc
 - Mute: M
-- Fullscreen: F11
+- Fullscreen: F11 (on a Mac, the green window button also works)
 
 ## Develop
 ```bash
@@ -18,6 +18,7 @@ npm start        # run the game
 npm test         # simulation and rules tests
 npm run shots    # launch the app on a virtual display and save screenshots (needs xvfb)
 npm run dist     # build the Windows installer and portable exe
+npm run dist:mac # build the macOS dmg files (run this on a Mac)
 ```
 
 The simulation in `src/shared` has no drawing code. It takes input commands and produces plain state,
