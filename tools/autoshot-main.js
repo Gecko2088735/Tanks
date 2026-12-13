@@ -40,7 +40,9 @@ app.whenReady().then(async () => {
 
   await ex('__tanksDebug.openLevels()'); await wait(300);
   check((await ex('document.querySelectorAll("#levelGrid .cell").length')) === 108, 'level select shows 108 missions');
-  check((await ex('document.querySelectorAll("#levelGrid .cell.locked").length')) === 80, '80 missions are locked at the start');
+  check((await ex('!!document.getElementById("b-levels")')) === false, 'the main menu has no Level Select button');
+  check((await ex('document.querySelector("#s-pause #b-restart").textContent')) === 'Start Over', 'pause shows Start Over');
+  check((await ex('document.querySelectorAll("#levelGrid .cell.locked").length')) === 0, 'level select (admin only) has no locks');
   check((await ex('document.querySelectorAll("#levelGrid .cell.reward").length')) === 8, '8 hard missions are starred');
   await ex('document.querySelectorAll("#levelGrid .cell")[8].dispatchEvent(new MouseEvent("mouseenter"))');
   await shot('02-level-select');
@@ -116,6 +118,7 @@ app.whenReady().then(async () => {
   check(!(await ex('__tanksDebug.adminOK()')), 'admin stays locked after a wrong code');
   await ex('__tanksDebug.tryPin("swiftnessez")'); await wait(200);
   check((await ex('__tanksDebug.screen()')) === 'admin', 'the right code opens the admin panel');
+  check((await ex('document.getElementById("a-levels").offsetParent !== null')) === false, 'admin opened from a run hides Open level select');
   await shot('15-admin-pause');
   await ex('document.getElementById("a-god").click(); document.getElementById("a-life-plus").click();'); await wait(100);
   check((await ex('__tanksDebug.cheats().god')) === true, 'god mode switches on');
@@ -126,6 +129,25 @@ app.whenReady().then(async () => {
   check((await ex('__tanksDebug.screen()')) === 'pause', 'back returns to the pause screen');
   await ex('__tanksDebug.togglePause()');
   await ex('__tanksDebug.advance(20)'); await shot('16-hud-admin');
+
+  // Real time lives check: each death must remove exactly one life (3, 2, 1, then game over).
+  const killPlayer = () => ex('(function(){var s=__tanksDebug.sim();s.freeze=0;TK.sim.killTank(s,s.tanks[0],s.tanks[1].id);})()');
+  const waitFor = async (code, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ex(code)) return true; await wait(100); } return false; };
+  await ex('__tanksDebug.goMenu(); __tanksDebug.startCampaign()'); await wait(300);
+  await ex('__tanksDebug.skipIntro()');
+  check((await ex('__tanksDebug.run().lives')) === 3, 'a new campaign starts with 3 lives');
+  for (const want of [2, 1]) {
+    await killPlayer();
+    check(await waitFor("__tanksDebug.screen() === 'intro'", 8000), 'after a death the next try starts');
+    await wait(300);
+    check((await ex('__tanksDebug.run().lives')) === want, 'one death leaves exactly ' + want + ' lives (real time)');
+    check((await ex('__tanksDebug.run().tanksDestroyed')) === 0, 'a death does not add kills');
+    if (want === 2) await shot('18-two-lives-left');
+    await ex('__tanksDebug.skipIntro()'); await wait(200);
+  }
+  await killPlayer();
+  check(await waitFor("__tanksDebug.screen() === 'over'", 8000), 'the third death ends the game');
+  check((await ex('__tanksDebug.run().lives')) === 0, 'game over leaves 0 lives');
 
   // Quitting resets the campaign: a new one always starts at mission 1.
   await ex('__tanksDebug.goMenu()'); await wait(200);
@@ -138,6 +160,11 @@ app.whenReady().then(async () => {
   await ex('__tanksDebug.goMenu()'); await wait(300);
   await ex('__tanksDebug.openAdmin("menu")'); await wait(200);
   await shot('17-admin-menu');
+  check((await ex('document.getElementById("a-levels").offsetParent !== null')) === true, 'admin from the menu has Open level select');
+  await ex('document.getElementById("a-levels").click()'); await wait(200);
+  check((await ex('__tanksDebug.screen()')) === 'levels', 'Open level select shows the level grid');
+  await ex('document.getElementById("b-levels-back").click()'); await wait(200);
+  check((await ex('document.getElementById("s-admin").classList.contains("show")')) === true, 'Back from level select returns to the admin panel');
   await ex('document.getElementById("b-admin-back").click()'); await wait(200);
   check((await ex('__tanksDebug.screen()')) === 'menu', 'back returns to the menu');
   await shot('01b-menu');

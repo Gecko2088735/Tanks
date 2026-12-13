@@ -89,7 +89,6 @@
       <div class="byline">BY SWIFTNESS</div>
       <div class="panel" style="padding:22px 30px 18px">
         <button class="btn" id="b-play">Play Campaign</button>
-        <button class="btn alt" id="b-levels">Level Select</button>
         <button class="btn alt" id="b-options">Options</button>
         <button class="btn alt" id="b-quit">Quit</button>
         <div class="stats" id="menuStats"></div>
@@ -135,7 +134,7 @@
       <div class="panel" style="padding:26px 40px">
         <h2>PAUSED</h2>
         <button class="btn" id="b-resume">Resume</button>
-        <button class="btn alt" id="b-restart">Restart Mission</button>
+        <button class="btn alt" id="b-restart">Start Over</button>
         <button class="btn alt" id="b-pause-quit">Quit to Menu</button>
         <button class="btn ghost" id="b-admin-pause">ADMIN</button>
       </div>
@@ -157,7 +156,6 @@
         <div class="big" id="overLines"></div>
         <div class="stats" id="overMedal"></div>
         <button class="btn" id="b-over-again">New Campaign</button>
-        <button class="btn alt" id="b-over-levels">Level Select</button>
         <button class="btn alt" id="b-over-menu">Main Menu</button>
       </div>
     </div>
@@ -182,6 +180,7 @@
             <label><input type="checkbox" id="a-unlock"> Unlock all missions</label>
             <span>Jump to mission</span><input type="number" id="a-jump" min="1" value="1">
             <button class="abtn" id="a-jump-go">Go</button>
+            <button class="abtn" id="a-levels">Open level select</button>
             <button class="abtn" id="a-skip" data-needs-run>Clear this mission now</button>
             <button class="abtn" id="a-clearall">Mark all cleared</button>
           </div>

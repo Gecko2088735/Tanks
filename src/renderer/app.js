@@ -75,7 +75,8 @@
     if (e.code === 'KeyB' && screen === 'play' && !paused) mineLatch = true;
     if (e.code === 'KeyP' || e.code === 'Escape') {
       if (screen === 'play' || screen === 'pause') togglePause();
-      else if (screen === 'levels' || screen === 'options') { AUD.play('back'); goMenu(); }
+      else if (screen === 'levels') { AUD.play('back'); showAdminPanel(); }
+      else if (screen === 'options') { AUD.play('back'); goMenu(); }
     }
     if (e.code === 'KeyM') { save.options.muted = !save.options.muted; applyAudioOptions(); persist(); toast(save.options.muted ? 'Sound muted' : 'Sound on'); }
     if (e.code === 'F11') { e.preventDefault(); setFullscreen(!save.options.fullscreen); }
@@ -130,10 +131,9 @@
     st.appendChild(span);
   }
   $('b-play').onclick = function () { AUD.play('click'); startCampaign(); };
-  $('b-levels').onclick = function () { AUD.play('click'); openLevels(); };
   $('b-options').onclick = function () { AUD.play('click'); loadOptionsUi(); show('options'); };
   $('b-options-back').onclick = function () { AUD.play('back'); goMenu(); };
-  $('b-levels-back').onclick = function () { AUD.play('back'); goMenu(); };
+  $('b-levels-back').onclick = function () { AUD.play('back'); showAdminPanel(); };
   $('b-quit').onclick = function () { api.quit(); };
 
   // Level select
@@ -143,7 +143,7 @@
     for (var n = 1; n <= CONFIG.missions.total; n++) {
       (function (n) {
         var b = document.createElement('button'); b.className = 'cell'; b.textContent = n; b.dataset.n = n;
-        b.onclick = function () { if (SAVE.isUnlocked(save, n)) { AUD.play('click'); startPractice(n); } else { AUD.play('back'); toast('Clear Mission ' + CONFIG.missions.actOne + ' in the campaign to unlock this mission'); } };
+        b.onclick = function () { AUD.play('click'); startPractice(n); run.cheated = true; };
         b.onmouseenter = b.onfocus = function () { levelInfo(n); };
         g.appendChild(b); cells.push(b);
       })(n);
@@ -152,20 +152,19 @@
   function openLevels() {
     cells.forEach(function (b, i) {
       var n = i + 1;
-      b.classList.toggle('locked', !SAVE.isUnlocked(save, n));
       b.classList.toggle('done', save.progress.cleared.indexOf(n) >= 0);
       b.classList.toggle('reward', CAMP.isRewardMission(n));
     });
     var st = $('levelStats'); st.innerHTML = '';
     if (save.progress.bestMedal) st.appendChild(medalCanvas(save.progress.bestMedal, 34));
     var s = document.createElement('span'); s.textContent = 'Best medals: ' + save.progress.bestMedal + ' of ' + CONFIG.medals.length + '   |   Best run: ' + save.progress.bestTanks + ' tanks'; st.appendChild(s);
-    $('levelInfo').textContent = 'Pick a mission. Practice runs start with 3 lives. A star marks a hard mission that earns an extra life.';
+    $('levelInfo').textContent = 'Admin only. Pick any mission for a practice run with 3 lives. Practice runs never change your best scores. A star marks a hard mission that earns an extra life.';
     show('levels');
   }
   function levelInfo(n) {
     var box = $('levelInfo'); box.innerHTML = '';
     var m = LEVELS.getMission(n, 1);
-    var label = document.createElement('span'); label.textContent = 'Mission ' + n + (m.title ? ' ' + m.title : '') + (CAMP.isRewardMission(n) ? ' (extra life)' : '') + (SAVE.isUnlocked(save, n) ? '' : ' (locked)') + ':  ';
+    var label = document.createElement('span'); label.textContent = 'Mission ' + n + (m.title ? ' ' + m.title : '') + (CAMP.isRewardMission(n) ? ' (extra life)' : '') + ':  ';
     box.appendChild(label);
     if (m.kind === 'random') {
       var r = document.createElement('span'); r.textContent = m.enemyCount + ' tanks, random layout'; box.appendChild(r);
@@ -232,7 +231,10 @@
     else if (screen === 'pause') { paused = false; show(null); screen = 'play'; document.body.classList.add('playing'); }
   }
   $('b-resume').onclick = function () { AUD.play('click'); togglePause(); };
-  $('b-restart').onclick = function () { AUD.play('click'); beginMission(); };
+  $('b-restart').onclick = function () {
+    AUD.play('click');
+    if (run && run.mode === 'practice') startPractice(run.startMission || 1); else startCampaign();
+  };
   $('b-pause-quit').onclick = function () { AUD.play('back'); goMenu(); };
   $('b-admin-pause').onclick = function () { AUD.play('click'); openAdmin('pause'); };
   $('b-admin-menu').onclick = function () { AUD.play('click'); openAdmin('menu'); };
@@ -280,7 +282,6 @@
       $('overLines').innerHTML = 'Tanks destroyed: ' + run.tanksDestroyed + '<br>Reached Mission ' + run.missionNo;
       medalRow($('overMedal'), run.medal);
       $('b-over-again').textContent = run.mode === 'campaign' ? 'New Campaign' : 'Try Again';
-      $('b-over-levels').style.display = run.mode === 'campaign' ? 'none' : 'block';
       show('over');
     } else {
       toast('Tank destroyed. Lives left: ' + run.lives);
@@ -290,7 +291,6 @@
   $('b-next').onclick = function () { AUD.play('click'); beginMission(); };
   $('b-clear-menu').onclick = function () { AUD.play('back'); goMenu(); };
   $('b-over-again').onclick = function () { AUD.play('click'); if (run && run.mode === 'practice') startPractice(run.startMission || 1); else startCampaign(); };
-  $('b-over-levels').onclick = function () { AUD.play('back'); openLevels(); };
   $('b-over-menu').onclick = function () { AUD.play('back'); goMenu(); };
 
   /* ---------- admin panel (home screen and pause screen only, PIN protected) ---------- */
@@ -337,6 +337,7 @@
     $('a-god').checked = cheats.god; $('a-rapid').checked = cheats.rapid; $('a-freeze').checked = cheats.freezeAI; $('a-speed').value = String(cheats.speed);
     $('a-jump').max = CONFIG.missions.total; $('a-jump').value = inRun ? run.missionNo : 1;
     if (inRun) { $('a-lives').value = run.lives; $('a-kills').value = run.tanksDestroyed; }
+    $('a-levels').style.display = inRun ? 'none' : '';
     $('a-jumpnote').textContent = inRun ? 'Moves your current run to that mission.' : 'Starts a practice run at that mission.';
     $('a-info').textContent = 'Code protected. Saved progress: ' + save.progress.cleared.length + ' of ' + CONFIG.missions.total + ' missions cleared.';
     $('a-reset').textContent = 'Reset all saved progress';
@@ -351,6 +352,7 @@
   $('a-rapid').onchange = function (e) { cheats.rapid = e.target.checked; markCheated(); };
   $('a-freeze').onchange = function (e) { cheats.freezeAI = e.target.checked; markCheated(); };
   $('a-speed').onchange = function (e) { cheats.speed = Number(e.target.value) || 1; markCheated(); };
+  $('a-levels').onclick = function () { AUD.play('click'); openLevels(); };
   $('a-jump-go').onclick = function () {
     var n = num('a-jump', 1, CONFIG.missions.total);
     AUD.play('click');
@@ -436,7 +438,8 @@
     renderer.fx(sim.events, sim);
     playEvents(sim.events);
     if (++layerCheck % 10 === 0) AUD.setLayers(aliveTypes());
-    if (sim.done && screen === 'play') endAttempt();
+    // Only once per attempt. Without this guard a single death was counted on every tick of the restart delay.
+    if (sim.done && screen === 'play' && !applied) endAttempt();
   }
 
   /* ---------- main loop ---------- */
