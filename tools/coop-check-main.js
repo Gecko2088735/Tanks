@@ -38,8 +38,10 @@ app.whenReady().then(async () => {
   const shot = async (w, name) => { await wait(200); const img = await w.webContents.capturePage(); fs.writeFileSync(path.join(outDir, name + '.png'), img.toPNG()); console.log('saved', name + '.png'); };
   const waitFor = async (w, code, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ex(w, code)) return true; await wait(100); } return false; };
 
-  check((await ex(A, 'document.getElementById("b-coop") !== null')), 'the menu has a Co-op button');
+  check((await ex(A, 'document.getElementById("b-coop").textContent')) === 'Online', 'the menu button says Online');
   await ex(A, 'document.getElementById("b-coop").click()');
+  check((await ex(A, '__tanksDebug.screen()')) === 'online', 'Online opens the Co-op and 1v1 choice');
+  await ex(A, 'document.getElementById("b-on-coop").click()');
   check((await ex(A, '__tanksDebug.screen()')) === 'coop', 'Co-op opens the lobby');
   // wrong address first
   await ex(A, 'document.getElementById("coopServer").value = ""; document.getElementById("b-coop-host").click()');
@@ -49,7 +51,7 @@ app.whenReady().then(async () => {
   const code = await ex(A, 'document.getElementById("coopCode").textContent');
   await shot(A, 'co1-host-waiting');
 
-  await ex(B, 'document.getElementById("b-coop").click()');
+  await ex(B, 'document.getElementById("b-coop").click(); document.getElementById("b-on-coop").click()');
   await ex(B, 'document.getElementById("coopServer").value = ' + JSON.stringify(url));
   await ex(B, 'document.getElementById("coopJoinCode").value = "ZZZZZ"; document.getElementById("b-coop-join").click()');
   check(await waitFor(B, '/No game/.test(document.getElementById("coopMsg").textContent)', 3000), 'a wrong code says no game');

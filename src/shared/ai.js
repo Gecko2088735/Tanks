@@ -39,7 +39,7 @@
     var best = null, bd = 1e9;
     for (var i = 0; i < state.tanks.length; i++) {
       var p = state.tanks[i];
-      if (p.team !== 'player' || !p.alive) continue;
+      if (p.team === t.team || !p.alive) continue;
       var d = G.dist(t.x, t.y, p.x, p.y);
       if (d < bd) { bd = d; best = p; }
     }
@@ -409,7 +409,7 @@
   function chase(state, t, ai, tgt, P) {
     var gx = tgt.x, gy = tgt.y;
     if (P.flank) {
-      var mates = state.tanks.filter(function (o) { return o.alive && o.team === 'enemy' && o.type === t.type; }).sort(function (a, b) { return a.id - b.id; });
+      var mates = state.tanks.filter(function (o) { return o.alive && o.team === t.team && o.type === t.type; }).sort(function (a, b) { return a.id - b.id; });
       var n = mates.length, k = mates.indexOf(t);
       if (n > 1) {
         var phi = PI / 4 + k * G.TAU / n;

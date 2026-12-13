@@ -99,3 +99,25 @@ test('enemy tanks do not stand still on top of each other', () => {
   const d = (u, v) => G.dist(u.x, u.y, v.x, v.y);
   assert.ok(d(a, b) > 0.9 && d(a, c) > 0.9 && d(b, c) > 0.9, 'they spread out');
 });
+
+test('moving tanks do not twitch back and forth', () => {
+  // Count sharp reversals of direction (sampled every 6 ticks) over 40 seconds in open ground.
+  ['grey', 'teal', 'yellow', 'red', 'purple', 'white', 'black', 'green'].forEach((type) => {
+    const st = arena(open(22, 14));
+    st.cheats.god = true; st.tanks[0].x = 3; st.tanks[0].y = 3;
+    const e = addEnemy(st, type, 15, 9);
+    let flips = 0, last = null, ox = e.x, oy = e.y;
+    for (let i = 1; i <= 2400; i++) {
+      SIM.step(st, {});
+      if (i % 6 === 0) {
+        const dx = e.x - ox, dy = e.y - oy; ox = e.x; oy = e.y;
+        if (Math.hypot(dx, dy) > 0.02) {
+          const a = Math.atan2(dy, dx);
+          if (last !== null && Math.abs(Math.atan2(Math.sin(a - last), Math.cos(a - last))) > 2.6) flips++;
+          last = a;
+        }
+      }
+    }
+    assert.ok(flips <= 50, type + ' reversed direction ' + flips + ' times in 40 seconds');
+  });
+});

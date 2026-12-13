@@ -2,7 +2,7 @@
    The simulation itself lives in src/shared and knows nothing about this file. */
 (function () {
   'use strict';
-  var TK = window.TK, LS = TK.lockstep, NET = TK.net, CONFIG = TK.config, LEVELS = TK.levels, SIM = TK.sim, CAMP = TK.campaign, SAVE = TK.save, ART = TK.art, AUD = TK.audio, GEOM = TK.geom;
+  var TK = window.TK, LS = TK.lockstep, NET = TK.net, CONFIG = TK.config, LEVELS = TK.levels, SIM = TK.sim, CAMP = TK.campaign, SAVE = TK.save, DUEL = TK.duel, ART = TK.art, AUD = TK.audio, GEOM = TK.geom;
   var W = TK.Renderer.W, H = TK.Renderer.H, T = CONFIG.tilePx, HUD = CONFIG.hudPx;
   var api = window.tanksAPI || { loadSave: function () { return null; }, writeSave: function () {}, setFullscreen: function () {}, quit: function () { window.close(); } };
   function $(id) { return document.getElementById(id); }
@@ -12,6 +12,7 @@
   var renderer = new TK.Renderer(canvas);
 
   var screen = 'menu';         // menu, coop, levels, options, intro, play, pause, clear, over, pin, admin
+  var duel = null;             // set during a 1v1 party: setup, match score, drafts
   var coop = null;             // set while two players are connected: { conn, ls, slot, role, attempt, ... }
   var run = null, sim = null, menuSim = null;
   var paused = false, introTimer = null, failTimer = null;
@@ -20,6 +21,7 @@
   var cheats = { god: false, freezeAI: false, rapid: false, speed: 1 };
   var ADMIN_HASH = 0x12ee17a4;
   function pinHash(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h ^ (h >>> 15)) >>> 0; }
+  var duelTimer = null, lobbyKind = 'coop';
   var scale = 1, acc = 0, lastT = performance.now(), fps = 60, layerCheck = 0;
 
   /* ---------- helpers ---------- */
@@ -27,7 +29,7 @@
   function copy(o) { return JSON.parse(JSON.stringify(o)); }
   function toast(msg, ms) { var t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(function () { t.classList.remove('show'); }, ms || 1400); }
   function show(name) {
-    ['menu', 'coop', 'levels', 'options', 'intro', 'pause', 'clear', 'over', 'pin', 'admin'].forEach(function (s) { $('s-' + s).classList.toggle('show', s === name); });
+    ['menu', 'online', 'coop', 'dmode', 'dwait', 'dmap', 'ddraft', 'dscore', 'levels', 'options', 'intro', 'pause', 'clear', 'over', 'pin', 'admin'].forEach(function (s) { $('s-' + s).classList.toggle('show', s === name); });
     screen = name || 'play';
     document.body.classList.toggle('playing', screen === 'play');
     var first = name === 'pin' ? $('pinInput') : document.querySelector('#s-' + name + ' .btn:not(.ghost), #s-' + name + ' .cell:not(.locked)');
@@ -78,6 +80,8 @@
       if (screen === 'play' || screen === 'pause') togglePause();
       else if (screen === 'levels') { AUD.play('back'); showAdminPanel(); }
       else if (screen === 'coop') { AUD.play('back'); coopLeave(); }
+      else if (screen === 'online') { AUD.play('back'); goMenu(); }
+      else if (screen === 'dmap') { AUD.play('back'); showModeSelect(); }
       else if (screen === 'options') { AUD.play('back'); goMenu(); }
     }
     if (e.code === 'KeyM') { save.options.muted = !save.options.muted; applyAudioOptions(); persist(); toast(save.options.muted ? 'Sound muted' : 'Sound on'); }
@@ -91,7 +95,7 @@
   function myTank() {
     if (!sim) return null;
     var slot = coop ? coop.slot : 0;
-    for (var i = 0; i < sim.tanks.length; i++) if (sim.tanks[i].team === 'player' && sim.tanks[i].slot === slot) return sim.tanks[i];
+    for (var i = 0; i < sim.tanks.length; i++) if (SIM.isHuman(sim.tanks[i]) && sim.tanks[i].slot === slot) return sim.tanks[i];
     return sim.tanks[0];
   }
 
@@ -113,7 +117,16 @@
     $('o-music').value = Math.round(save.options.musicVolume * 100);
     $('o-sfx').value = Math.round(save.options.sfxVolume * 100);
     $('o-full').checked = save.options.fullscreen; $('o-fps').checked = save.options.showFps;
+    markCap(); paintSliders();
   }
+  function markCap() { Array.prototype.forEach.call($('o-cap').children, function (b) { b.classList.toggle('on', +b.getAttribute('data-v') === save.options.fpsCap); }); }
+  Array.prototype.forEach.call($('o-cap').children, function (b) {
+    b.onclick = function () { AUD.play('click'); save.options.fpsCap = +b.getAttribute('data-v'); markCap(); persist(); };
+  });
+  // every slider shows its fill; one place keeps them painted
+  function paintSlider(el) { var lo = +el.min || 0, hi = +el.max || 100; el.style.setProperty('--p', ((el.value - lo) / (hi - lo) * 100) + '%'); }
+  function paintSliders() { Array.prototype.forEach.call(document.querySelectorAll('input.sl'), paintSlider); }
+  document.addEventListener('input', function (e) { if (e.target.classList && e.target.classList.contains('sl')) paintSlider(e.target); });
   $('o-music').addEventListener('input', function (e) { save.options.musicVolume = e.target.value / 100; applyAudioOptions(); });
   $('o-music').addEventListener('change', persist);
   $('o-sfx').addEventListener('input', function (e) { save.options.sfxVolume = e.target.value / 100; applyAudioOptions(); });
@@ -131,6 +144,7 @@
   /* ---------- screens ---------- */
   function goMenu() {
     if (coop) coopClose();
+    duel = null; clearTimeout(duelTimer);
     run = null; sim = null; paused = false; clearTimeout(introTimer); clearTimeout(failTimer); $('banner').classList.remove('show');
     ensureMenuScene(); updateMenu(); show('menu'); AUD.setLayers({}); AUD.startMusic('menu');
   }
@@ -247,7 +261,10 @@
     if (screen === 'play') {
       // In co-op the game keeps running for the other player, so only the menu opens.
       paused = !coop; show('pause'); screen = 'pause';
+      var d = !!duel;
+      $('b-resume').style.display = d ? 'none' : ''; $('b-pause-quit').style.display = d ? 'none' : '';
       $('b-restart').style.display = coop ? 'none' : ''; $('b-admin-pause').style.display = coop ? 'none' : '';
+      $('b-dp-game').style.display = d ? '' : 'none'; $('b-dp-party').style.display = d ? '' : 'none';
     }
     else if (screen === 'pause') { paused = false; show(null); screen = 'play'; document.body.classList.add('playing'); }
   }
@@ -442,6 +459,7 @@
 
   function aliveTypes() {
     var o = {};
+    if (duel) return o;
     sim.tanks.forEach(function (t) { if (t.team === 'enemy' && t.alive) o[t.type] = true; });
     return o;
   }
@@ -477,6 +495,7 @@
     $('coopJoinCode').value = '';
     $('coopHostBox').style.display = ''; $('coopWaitBox').style.display = 'none';
     $('b-coop-back').textContent = 'Back'; coopMsg('');
+    $('coopTitle').textContent = lobbyKind === 'duel' ? '1V1' : 'CO-OP';
     show('coop');
   }
   function coopClose() {
@@ -484,7 +503,7 @@
     if (coop && coop.conn) coop.conn.close();
     coop = null; setNote(null);
   }
-  function coopLeave() { coopClose(); goMenu(); }
+  function coopLeave() { var inLobby = screen === 'coop'; coopClose(); if (inLobby) { duel = null; show('online'); } else goMenu(); }
   function coopEnd(msg) {
     coopClose(); goMenu(); toast(msg, 5000);
   }
@@ -495,7 +514,7 @@
     if (role === 'guest' && code.length !== 5) { coopMsg('The code has 5 letters and numbers.', true); return; }
     save.options.server = $('coopServer').value.trim(); persist();
     if (coop) coopClose();
-    coop = { role: role, slot: role === 'host' ? 0 : 1, attempt: 0, go: false, meReady: false, peerReady: {}, stalled: 0, ls: null, conn: null, code: '' };
+    coop = { kind: lobbyKind, role: role, slot: role === 'host' ? 0 : 1, attempt: 0, go: false, meReady: false, peerReady: {}, stalled: 0, ls: null, conn: null, code: '' };
     coopMsg('Connecting...');
     var me = coop, waited = 0;
     // The free server falls asleep when nobody uses it. Tell the player it is waking up.
@@ -516,7 +535,7 @@
       $('coopHostBox').style.display = 'none'; $('coopWaitBox').style.display = ''; $('b-coop-back').textContent = 'Cancel';
       coopMsg('Waiting for your friend to join...');
     } else if (m.t === 'peer') {
-      startCoopRun();
+      if (coop.kind === 'duel') hostDuelStart(); else startCoopRun();
     } else if (m.t === 'joined') {
       $('coopHostBox').style.display = 'none'; $('coopWaitBox').style.display = 'none';
       coopMsg('Joined! Waiting for the host to start...');
@@ -526,7 +545,12 @@
       coopEnd('The other player left the game.');
     } else if (m.t === 'g' && m.d && typeof m.d === 'object') {
       var d = m.d;
-      if (d.t === 'start' && coop.role === 'guest' && Number.isInteger(d.seed)) {
+      if (d.t === 'dstart' && coop.role === 'guest') { coop.kind = 'duel'; duel = duelNew(); showModeSelect(); }
+      else if (d.t === 'dsetup' && duel && coop.role === 'guest') { duelBeginMatch(DUEL.normalizeSetup(d.setup), d.seed >>> 0, d.base | 0); duelNextStage(); }
+      else if (d.t === 'drematch' && duel && coop.role === 'guest') { duelBeginMatch(duel.setup, d.seed >>> 0, d.base | 0); duelNextStage(); }
+      else if (d.t === 'dpick' && duel && duel.setup) { duel.peerPicks[d.n | 0] = DUEL.cleanPicks(d.list, duel.setup.points); tryStartRound(); }
+      else if (d.t === 'dleave' && duel) { duelLeaveGame(false); }
+      else if (d.t === 'start' && coop.role === 'guest' && Number.isInteger(d.seed)) {
         run = CAMP.newRun({ mode: 'campaign', seed: d.seed >>> 0, coop: true }); beginMission();
       } else if (d.t === 'next' && coop.role === 'guest' && run) {
         beginMission();
@@ -565,7 +589,7 @@
     renderer.fx(sim.events, sim);
     playEvents(sim.events);
     if (++layerCheck % 10 === 0) AUD.setLayers(aliveTypes());
-    if (sim.done && !applied && (screen === 'play' || screen === 'pause')) endAttempt();
+    if (sim.done && !applied && (screen === 'play' || screen === 'pause')) { if (duel) endDuelRound(); else endAttempt(); }
   }
   var NEUTRAL_CMD = { moveX: 0, moveY: 0, aimAngle: 0, fire: false, mine: false };
   function coopFrame(dt) {
@@ -586,14 +610,207 @@
     if (coop.ls.stats.resyncs !== resyncs) { renderer.refreshArena(sim); renderer.snapshot(sim); }
     setNote(coop.stalled > 60 ? 'Waiting for the other player...' : null);
   }
-  $('b-coop').onclick = function () { AUD.play('click'); openCoop(); };
+  $('b-coop').onclick = function () { AUD.play('click'); AUD.resume(); show('online'); };
+  $('b-on-coop').onclick = function () { AUD.play('click'); lobbyKind = 'coop'; openCoop(); };
+  $('b-on-duel').onclick = function () { AUD.play('click'); lobbyKind = 'duel'; openCoop(); };
+  $('b-on-back').onclick = function () { AUD.play('back'); goMenu(); };
   $('b-coop-host').onclick = function () { AUD.play('click'); coopConnect('host'); };
   $('b-coop-join').onclick = function () { AUD.play('click'); coopConnect('guest'); };
   $('b-coop-back').onclick = function () { AUD.play('back'); coopLeave(); };
   $('coopJoinCode').addEventListener('keydown', function (e) { if (e.code === 'Enter') coopConnect('guest'); });
 
+  /* ---------- 1v1 ---------- */
+  function duelNew() { return { setup: null, match: null, counter: 0, seed: 1, final: [[], []], peerPicks: {}, draft: null, cfg: null, lastMap: 0 }; }
+  function showWait(title, text) { $('dwaitTitle').textContent = title; $('dwaitText').textContent = text; show('dwait'); }
+  function hostDuelStart() { duel = duelNew(); coopSend({ t: 'dstart' }); showModeSelect(); }
+  function showModeSelect() {
+    clearTimeout(duelTimer);
+    if (coop && coop.role === 'host') show('dmode'); else showWait('PLEASE WAIT', 'The host is picking the game...');
+  }
+  // Leave Game: stop this match and go back to picking a mode. The party stays together.
+  function duelLeaveGame(send) {
+    if (!duel) return;
+    if (send) coopSend({ t: 'dleave' });
+    clearTimeout(duelTimer); clearTimeout(introTimer);
+    var last = duel.lastMap;
+    duel = duelNew(); duel.lastMap = last;
+    sim = null; if (coop) { coop.go = false; coop.meReady = false; } paused = false; setNote(null);
+    document.body.classList.remove('playing'); AUD.setLayers({}); AUD.startMusic('menu');
+    showModeSelect();
+  }
+  function duelLeaveParty() { coopLeave(); }
+
+  // mode buttons
+  Array.prototype.forEach.call(document.querySelectorAll('#s-dmode [data-mode]'), function (b) {
+    b.onclick = function () {
+      AUD.play('click');
+      var M = DUEL.MODES[b.getAttribute('data-mode')];
+      duel.cfg = { mode: b.getAttribute('data-mode'), map: duel.lastMap, rounds: M.rounds, points: 10, draft: M.points, mines: true };
+      openMapScreen();
+    };
+  });
+  $('b-dmode-party').onclick = function () { AUD.play('back'); duelLeaveParty(); };
+  $('b-dwait-party').onclick = function () { AUD.play('back'); duelLeaveParty(); };
+
+  // map screen: sliders on top, map cards below
+  var mapCards = [];
+  function drawMapThumb(c, idx) {
+    var m = DUEL.buildMap(idx), k = 8, x, y, g = c.getContext('2d');
+    c.width = DUEL.IW * k; c.height = DUEL.IH * k;
+    for (y = 0; y < DUEL.IH; y++) for (x = 0; x < DUEL.IW; x++) {
+      var v = m.walls[(y + 1) * m.w + x + 1];
+      g.fillStyle = v === 1 ? '#b9833f' : v === 3 ? '#5d6671' : v === 2 ? '#1c1a20' : ((x + y) % 2 ? '#9aa5b1' : '#a2adb9');
+      g.fillRect(x * k, y * k, k, k);
+    }
+    [['#2a5bd7', m.spawns[0]], ['#d93a3a', m.spawns[1]]].forEach(function (p) {
+      g.fillStyle = p[0]; g.beginPath(); g.arc((p[1].x - 1) * k, (p[1].y - 1) * k, k * 0.9, 0, Math.PI * 2); g.fill();
+    });
+  }
+  (function buildMapCards() {
+    var box = $('dmaps');
+    DUEL.MAPS.forEach(function (mp, i) {
+      var b = document.createElement('button'); b.className = 'mapcard';
+      var c = document.createElement('canvas'); drawMapThumb(c, i);
+      b.appendChild(c); b.appendChild(document.createTextNode(mp.name));
+      b.onclick = function () { AUD.play('click'); duel.cfg.map = i; duel.lastMap = i; markMap(); };
+      box.appendChild(b); mapCards.push(b);
+    });
+  })();
+  function markMap() { mapCards.forEach(function (b, i) { b.classList.toggle('on', i === duel.cfg.map); }); }
+  function markSeg(el, val) { Array.prototype.forEach.call(el.children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === String(val)); }); }
+  function refreshMapScreen() {
+    var c = duel.cfg, M = DUEL.MODES[c.mode];
+    $('dm-rounds-row').style.display = M.roundsFixed ? 'none' : '';
+    $('dm-points-row').style.display = M.pointsOption && c.draft !== 'off' ? '' : 'none';
+    $('dm-draft-row').style.display = M.custom ? '' : 'none';
+    $('dm-mines-row').style.display = M.custom ? '' : 'none';
+    $('dm-rounds').value = c.rounds; $('dm-rounds-v').textContent = c.rounds;
+    $('dm-points').value = c.points; $('dm-points-v').textContent = c.points;
+    markSeg($('dm-draft'), c.draft); markSeg($('dm-mines'), c.mines ? 1 : 0); markMap(); paintSliders();
+  }
+  function openMapScreen() { refreshMapScreen(); show('dmap'); }
+  $('dm-rounds').addEventListener('input', function (e) { duel.cfg.rounds = +e.target.value; $('dm-rounds-v').textContent = e.target.value; });
+  $('dm-points').addEventListener('input', function (e) { duel.cfg.points = +e.target.value; $('dm-points-v').textContent = e.target.value; });
+  Array.prototype.forEach.call($('dm-draft').children, function (b) { b.onclick = function () { AUD.play('click'); duel.cfg.draft = b.getAttribute('data-v'); refreshMapScreen(); }; });
+  Array.prototype.forEach.call($('dm-mines').children, function (b) { b.onclick = function () { AUD.play('click'); duel.cfg.mines = b.getAttribute('data-v') === '1'; refreshMapScreen(); }; });
+  $('b-dmap-back').onclick = function () { AUD.play('back'); showModeSelect(); };
+  $('b-dmap-go').onclick = function () {
+    AUD.play('click');
+    var setup = DUEL.normalizeSetup(duel.cfg), seed = newSeed(), base = coop.attempt + 4;
+    coopSend({ t: 'dsetup', setup: setup, seed: seed, base: base });
+    duelBeginMatch(setup, seed, base); duelNextStage();
+  };
+
+  function duelBeginMatch(setup, seed, base) {
+    duel.setup = setup; duel.seed = seed; duel.match = DUEL.newMatch(setup); duel.lastMap = setup.map;
+    duel.final = [[], []]; duel.peerPicks = {}; duel.draft = null;
+    coop.attempt = Math.max(coop.attempt, base);   // both computers jump to the same attempt number
+  }
+  function duelNextStage() {
+    var idx = duel.match.played;
+    if (DUEL.needsDraft(duel.setup, idx)) openDraft(idx); else startDuelRound();
+  }
+
+  // draft screen: tanks with prices
+  var shopBtns = {};
+  (function buildShop() {
+    var box = $('dd-shop');
+    DUEL.ORDER.forEach(function (type) {
+      var b = document.createElement('button'); b.className = 'pick';
+      b.appendChild(tankIcon(type, 60));
+      var c = document.createElement('span'); c.className = 'cost'; c.textContent = DUEL.COSTS[type]; b.appendChild(c);
+      b.onclick = function () {
+        var d = duel && duel.draft; if (!d || d.sent) return;
+        if (DUEL.costOf(d.mine) + DUEL.COSTS[type] > duel.setup.points || d.mine.length >= DUEL.MAX_ALLIES) { AUD.play('back'); return; }
+        AUD.play('click'); d.mine.push(type); renderDraft();
+      };
+      box.appendChild(b); shopBtns[type] = b;
+    });
+  })();
+  function openDraft(idx) {
+    duel.draft = { n: idx, mine: [], sent: false };
+    $('b-dd-ready').disabled = false; $('dd-wait').textContent = '';
+    renderDraft(); show('ddraft');
+  }
+  function renderDraft() {
+    var d = duel.draft, left = duel.setup.points - DUEL.costOf(d.mine);
+    $('dd-points').textContent = 'Points left: ' + left;
+    DUEL.ORDER.forEach(function (type) { shopBtns[type].classList.toggle('no', d.sent || DUEL.COSTS[type] > left || d.mine.length >= DUEL.MAX_ALLIES); });
+    var army = $('dd-army'); army.innerHTML = '';
+    if (!d.mine.length) { var h = document.createElement('span'); h.className = 'hint'; h.textContent = 'Click a tank to add it'; army.appendChild(h); }
+    d.mine.forEach(function (type, i) {
+      var b = document.createElement('button'); b.className = 'pick';
+      b.appendChild(tankIcon(type, 44));
+      var c = document.createElement('span'); c.className = 'cost'; c.textContent = DUEL.COSTS[type]; b.appendChild(c);
+      b.onclick = function () { if (d.sent) return; AUD.play('back'); d.mine.splice(i, 1); renderDraft(); };
+      army.appendChild(b);
+    });
+  }
+  $('b-dd-ready').onclick = function () {
+    var d = duel && duel.draft; if (!d || d.sent) return;
+    AUD.play('click'); d.sent = true; $('b-dd-ready').disabled = true; $('dd-wait').textContent = 'Waiting for the other player...';
+    renderDraft();
+    coopSend({ t: 'dpick', n: d.n, list: d.mine });
+    tryStartRound();
+  };
+  function tryStartRound() {
+    var d = duel && duel.draft;
+    if (!d || !d.sent || screen !== 'ddraft' || duel.peerPicks[d.n] === undefined) return;
+    duel.final[coop.slot] = DUEL.cleanPicks(d.mine, duel.setup.points);
+    duel.final[1 - coop.slot] = duel.peerPicks[d.n];
+    duel.draft = null;
+    startDuelRound();
+  }
+
+  function startDuelRound() {
+    clearTimeout(duelTimer); clearTimeout(introTimer);
+    paused = false;
+    var counter = duel.counter, M = duel.match;
+    sim = DUEL.createRound({ setup: duel.setup, side: DUEL.hostSide(counter), picks: duel.final, seed: (duel.seed + counter * 7919) >>> 0 });
+    sim.cheats = { god: false, freezeAI: false, rapid: false, speed: 1 };
+    coopNewAttempt();
+    renderer.setMission(sim, duel.seed + counter);
+    renderer.snapshot(sim);
+    applied = false;
+    $('introMode').textContent = '1V1';
+    $('introTitle').textContent = 'Round ' + (M.played + 1) + ' of ' + M.rounds;
+    $('introName').textContent = DUEL.MAPS[duel.setup.map].name;
+    $('introCount').textContent = 'You ' + M.wins[coop.slot] + '  :  ' + M.wins[1 - coop.slot] + ' Opponent';
+    $('introIcons').innerHTML = ''; $('introReward').textContent = ''; $('introLives').textContent = '';
+    fireHeld = fireLatch = mineLatch = false;
+    show('intro'); AUD.play('intro'); AUD.setLayers({}); AUD.startMusic('menu');
+    introTimer = setTimeout(startPlay, 2000);
+  }
+
+  function endDuelRound() {
+    applied = true; document.body.classList.remove('playing');
+    var res = sim.result, M = duel.match, me = coop.slot;
+    DUEL.recordRound(M, res); duel.counter++;
+    var winner = res === 'p0' ? 0 : res === 'p1' ? 1 : -1, won = winner === me;
+    var over = DUEL.isOver(M), mw = DUEL.matchWinner(M);
+    var title = over ? (mw < 0 ? 'DRAW' : mw === me ? 'YOU WIN!' : 'YOU LOSE') : (winner < 0 ? 'DRAW' : won ? 'ROUND WON' : 'ROUND LOST');
+    $('ds-title').textContent = title;
+    $('ds-score').textContent = 'You ' + M.wins[me] + '  :  ' + M.wins[1 - me] + ' Opponent';
+    $('ds-btns').style.display = over ? '' : 'none';
+    $('b-ds-rematch').style.display = coop.role === 'host' ? '' : 'none';
+    AUD.play(over ? (mw === me ? 'missionClear' : 'gameOver') : (won ? 'missionClear' : 'tankDestroyed'));
+    show('dscore');
+    if (!over) { duelTimer = setTimeout(function () { if (duel && screen === 'dscore') duelNextStage(); }, 2600); }
+  }
+  $('b-ds-rematch').onclick = function () {
+    AUD.play('click');
+    var seed = newSeed(), base = coop.attempt + 4;
+    coopSend({ t: 'drematch', seed: seed, base: base });
+    duelBeginMatch(duel.setup, seed, base); duelNextStage();
+  };
+  $('b-ds-game').onclick = function () { AUD.play('back'); duelLeaveGame(true); };
+  $('b-ds-party').onclick = function () { AUD.play('back'); duelLeaveParty(); };
+  $('b-dp-game').onclick = function () { AUD.play('back'); duelLeaveGame(true); };
+  $('b-dp-party').onclick = function () { AUD.play('back'); duelLeaveParty(); };
+
   /* ---------- main loop ---------- */
   function frame(now) {
+    if (save.options.fpsCap === 30 && now - lastT < 29) { requestAnimationFrame(frame); return; }
     var dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
     fps = fps * 0.92 + (1 / Math.max(dt, 0.001)) * 0.08;
     var t = now / 1000;
@@ -610,14 +827,14 @@
       if (n === 5) acc = 0;
     }
     if (lifeFlash > 0) lifeFlash--;
-    var inGame = (screen === 'play' || screen === 'pause' || screen === 'clear' || screen === 'over' || screen === 'intro' || ((screen === 'pin' || screen === 'admin') && adminFrom === 'pause')) && sim;
+    var inGame = (screen === 'play' || screen === 'dscore' || screen === 'pause' || screen === 'clear' || screen === 'over' || screen === 'intro' || ((screen === 'pin' || screen === 'admin') && adminFrom === 'pause')) && sim;
     if (inGame) {
       var me = myTank();
       $('ready').classList.toggle('show', screen === 'play' && sim.freeze > 0);
       renderer.draw(sim, screen === 'play' ? Math.min(1, acc * 60) : 1, {
         mouse: mouse, time: t, crosshair: screen === 'play' || screen === 'pause',
         showFps: save.options.showFps, fps: fps, debug: debugOverlay, dim: screen !== 'play', youSlot: coop ? coop.slot : undefined,
-        hud: { lives: run.lives, mission: hudMission, label: hudLabel, kills: run.tanksDestroyed + (applied ? 0 : sim.kills),
+        hud: duel && duel.match ? { duel: { slot: coop.slot, you: duel.match.wins[coop.slot], opp: duel.match.wins[1 - coop.slot], round: Math.min(duel.match.played + 1, duel.match.rounds), rounds: duel.match.rounds } } : { lives: run.lives, mission: hudMission, label: hudLabel, kills: run.tanksDestroyed + (applied ? 0 : sim.kills),
           nextReward: CAMP.nextReward(run), lifeFlash: lifeFlash, cheats: cheatText(),
           mines: Math.max(0, CONFIG.player.maxMines - SIM.countMines(sim, me.id)), minesMax: CONFIG.player.maxMines }
       });
@@ -647,6 +864,7 @@
     sim: function () { return sim; }, run: function () { return run; },
     setSave: function (s) { save = SAVE.sanitize(s); updateMenu(); },
     openAdmin: openAdmin, tryPin: function (v) { $('pinInput').value = v; submitPin(); }, adminOK: function () { return adminOK; },
+    duelInfo: function () { return duel ? { setup: duel.setup, match: duel.match, counter: duel.counter, final: duel.final } : null; },
     coopInfo: function () { return coop ? { slot: coop.slot, role: coop.role, attempt: coop.attempt, go: coop.go, tick: sim ? sim.tick : -1, hashes: coop.ls ? coop.ls.myHash : {}, stats: coop.ls ? coop.ls.stats : null, stalled: coop.stalled, code: coop.code } : null; },
     cheats: function () { return cheats; }, lifeBanner: showLifeBanner, adminClick: function (id) { $(id).click(); }
   };

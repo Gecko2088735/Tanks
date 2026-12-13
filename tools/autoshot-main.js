@@ -159,12 +159,27 @@ app.whenReady().then(async () => {
     await wait(300);
     check((await ex('__tanksDebug.run().lives')) === want, 'one death leaves exactly ' + want + ' lives (real time)');
     check((await ex('__tanksDebug.run().tanksDestroyed')) === 0, 'a death does not add kills');
+    check(!(await ex('document.getElementById("toast").classList.contains("show")')), 'no popup about lives left after a death');
     if (want === 2) await shot('18-two-lives-left');
     await ex('__tanksDebug.skipIntro()'); await wait(200);
   }
   await killPlayer();
   check(await waitFor("__tanksDebug.screen() === 'over'", 8000), 'the third death ends the game');
   check((await ex('__tanksDebug.run().lives')) === 0, 'game over leaves 0 lives');
+
+  // Instant clear: killing the last enemy ends the mission right away.
+  await ex('__tanksDebug.goMenu(); __tanksDebug.startCampaign()'); await wait(300);
+  await ex('__tanksDebug.skipIntro()'); await wait(100);
+  await ex('(function(){var s=__tanksDebug.sim();s.freeze=0;TK.sim.adminKillAll(s);})()');
+  check(await waitFor("__tanksDebug.screen() === 'clear'", 1200), 'the clear screen shows right after the last tank dies');
+
+  // Options: frame rate choice defaults to 60.
+  await ex('__tanksDebug.goMenu(); __tanksDebug.openOptions()'); await wait(300);
+  check((await ex('document.querySelector("#o-cap .on").textContent')) === '60', 'frame rate defaults to 60');
+  await ex('document.querySelector("#o-cap [data-v=\\"30\\"]").click()'); await wait(200);
+  check((await ex('document.querySelector("#o-cap .on").textContent')) === '30', 'frame rate can be set to 30');
+  await shot('19-options');
+  await ex('document.querySelector("#o-cap [data-v=\\"60\\"]").click()'); await wait(100);
 
   // Quitting resets the campaign: a new one always starts at mission 1.
   await ex('__tanksDebug.goMenu()'); await wait(200);

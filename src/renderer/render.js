@@ -15,6 +15,8 @@
     this.seed = 1; this.shake = 0; this.flash = 0;
   }
 
+  function SIM_HUMAN(t) { return t.human !== undefined ? t.human : t.team === 'player'; }
+
   Renderer.prototype.setMission = function (state, seed) {
     this.seed = seed || 1;
     this.arena = ART.renderArena(state, this.seed);
@@ -113,23 +115,31 @@
       tanks.forEach(function (t) {
         if (!t.alive) return;
         var p = self.prev['t' + t.id], x = t.x, y = t.y, bo = t.body, tu = t.turret;
-        if (p && alpha < 1) { x = p[0] + (t.x - p[0]) * alpha; y = p[1] + (t.y - p[1]) * alpha; bo = lerpAng(p[2], t.body, alpha); tu = t.team === 'player' ? t.turret : lerpAng(p[3], t.turret, alpha); }
+        if (p && alpha < 1) { x = p[0] + (t.x - p[0]) * alpha; y = p[1] + (t.y - p[1]) * alpha; bo = lerpAng(p[2], t.body, alpha); tu = SIM_HUMAN(t) ? t.turret : lerpAng(p[3], t.turret, alpha); }
         var a = 1;
         if (t.invisible) {
           // White tank has faded out. Show a very faint shimmer so the eye can catch it up close.
           a = 0;
-          var near = state.tanks.some(function (o) { return o.team === 'player' && o.alive && Math.hypot(o.x - t.x, o.y - t.y) < 1.6; });
+          var near = state.tanks.some(function (o) { return o.team !== t.team && o.alive && Math.hypot(o.x - t.x, o.y - t.y) < 1.6; });
           if (near) a = 0.07;
           if (a === 0) return;
         } else if (t.type === 'white' && state.clock > CONFIG.whiteInvisibleAfter - 60) {
           a = Math.max(0.05, (CONFIG.whiteInvisibleAfter - state.clock) / 60);
         }
-        ART.drawTank(ctx, t, x * T, y * T, bo, tu, t.treadDist * T, a);
-        if (t.team === 'player' && state.slots && state.slots.length > 1) {   // co-op name tags
-          var you = opts && opts.youSlot === t.slot;
+        // On every screen you are blue and the other player is red.
+        var ys = opts && opts.youSlot, look = t;
+        if (ys !== undefined && t.type === 'player') look = { type: 'player', slot: t.slot === ys ? 0 : 1 };
+        ART.drawTank(ctx, look, x * T, y * T, bo, tu, t.treadDist * T, a);
+        if (state.duel && !SIM_HUMAN(t)) {   // bought tanks wear their team color underneath
+          var myTeam = ys === 1 ? 'enemy' : 'player';
+          ctx.strokeStyle = t.team === myTeam ? '#5b8cff' : '#ff6a5a'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(x * T, y * T + 2, 22, 0, Math.PI * 2); ctx.stroke();
+        }
+        if (SIM_HUMAN(t) && state.slots && state.slots.length > 1) {   // name tags
+          var you = opts && opts.youSlot === t.slot, tag = state.duel ? (you ? 'YOU' : 'OPP') : (you ? 'YOU' : 'P' + (t.slot + 1));
           ctx.font = '800 12px "Trebuchet MS", Verdana, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(x * T - 17, y * T - 40, 34, 15);
-          ctx.fillStyle = you ? '#9bff9b' : '#f2dfb8'; ctx.fillText(you ? 'YOU' : 'P' + (t.slot + 1), x * T, y * T - 32);
+          ctx.fillStyle = you ? '#9bff9b' : state.duel ? '#ffb0a6' : '#f2dfb8'; ctx.fillText(tag, x * T, y * T - 32);
         }
       });
       // bullets and rocket trails
@@ -206,6 +216,15 @@
     ctx.textBaseline = 'middle';
     var font = function (px, wt) { ctx.font = (wt || 700) + ' ' + px + 'px "Trebuchet MS", Verdana, sans-serif'; };
     var i, flash = hud.lifeFlash > 0 && Math.floor(hud.lifeFlash / 6) % 2 === 0;
+    if (hud.duel) {
+      var dd = hud.duel;
+      ctx.textBaseline = 'middle'; font(22, 800);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#9db8ff'; ctx.fillText('YOU  ' + dd.you, 20, HUD / 2 - 1);
+      ctx.textAlign = 'right'; ctx.fillStyle = '#ff9d90'; ctx.fillText(dd.opp + '  OPPONENT', W - 20, HUD / 2 - 1);
+      ctx.textAlign = 'center'; ctx.fillStyle = '#fff3d6'; ctx.fillText('Round ' + dd.round + ' of ' + dd.rounds, W / 2, HUD / 2 - 1);
+      if (o.showFps) { ctx.textAlign = 'right'; font(13); ctx.fillStyle = '#f2dfb8'; ctx.fillText(Math.round(o.fps || 0) + ' FPS', W - 190, HUD / 2 - 1); }
+      return;
+    }
     // lives: little blue tanks, then a plain number when there are many
     var shown = Math.min(hud.lives, 6);
     for (i = 0; i < shown; i++) ART.drawTank(ctx, { type: 'player', slot: 0 }, 30 + i * 30, HUD / 2 - 1, 0, 0, 0, 1, 0.5);

@@ -77,11 +77,13 @@
     var ctx = c.getContext('2d');
     var rand = rng(seed || 1);
     var x, y, i;
+    // 1v1 arenas get their own look: cool steel floor and a dark metal border.
+    var duel = !!state.duel, LIP = duel ? '#7b8794' : '#a89468';
     // Border ring: dark upright planks.
     for (y = 0; y < state.h; y++) {
       for (x = 0; x < state.w; x++) {
         if (x === 0 || y === 0 || x === state.w - 1 || y === state.h - 1) {
-          ctx.fillStyle = (x + y) % 2 ? '#5b3e24' : '#53371f'; ctx.fillRect(x * T, y * T, T, T);
+          ctx.fillStyle = duel ? ((x + y) % 2 ? '#3d4654' : '#363e4b') : ((x + y) % 2 ? '#5b3e24' : '#53371f'); ctx.fillRect(x * T, y * T, T, T);
           ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(x * T + T / 2 | 0, y * T, 1, T); ctx.fillRect(x * T, y * T, 1, T);
           ctx.fillStyle = 'rgba(255,220,170,0.08)'; ctx.fillRect(x * T + 2, y * T + 4 + (rand() * 30 | 0), 1, 8 + (rand() * 10 | 0));
         }
@@ -90,7 +92,7 @@
     // Floor: two flat sandy tones in a checker, plus a few flat specks. Matte on purpose.
     for (y = 1; y < state.h - 1; y++) {
       for (x = 1; x < state.w - 1; x++) {
-        ctx.fillStyle = (x + y) % 2 ? '#d2c093' : '#d9c89c'; ctx.fillRect(x * T, y * T, T, T);
+        ctx.fillStyle = duel ? ((x + y) % 2 ? '#9aa5b1' : '#a2adb9') : ((x + y) % 2 ? '#d2c093' : '#d9c89c'); ctx.fillRect(x * T, y * T, T, T);
       }
     }
     for (i = 0; i < 260; i++) {
@@ -111,8 +113,8 @@
         for (qy = 0; qy < 16; qy++) for (qx = 0; qx < 16; qx++) px(ctx, hx, hy, qx, qy, pick(pr, VOID));
         if (!isPit(x, y - 1)) { ctx.fillStyle = '#0d0c10'; ctx.fillRect(hx, hy, T, 9); }
         if (!isPit(x - 1, y)) { ctx.fillStyle = '#0d0c10'; ctx.fillRect(hx, hy, 9, T); }
-        if (!isPit(x, y + 1)) { ctx.fillStyle = '#a89468'; ctx.fillRect(hx, hy + T - 3, T, 3); }
-        if (!isPit(x + 1, y)) { ctx.fillStyle = '#a89468'; ctx.fillRect(hx + T - 3, hy, 3, T); }
+        if (!isPit(x, y + 1)) { ctx.fillStyle = LIP; ctx.fillRect(hx, hy + T - 3, T, 3); }
+        if (!isPit(x + 1, y)) { ctx.fillStyle = LIP; ctx.fillRect(hx + T - 3, hy, 3, T); }
       }
     }
     // Block shadows on the floor (flat, offset), then the blocks. Each tile has its own seed,

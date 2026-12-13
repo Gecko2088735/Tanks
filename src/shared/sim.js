@@ -13,6 +13,8 @@
 
   function cfgOf(t) { return t.type === 'player' ? CONFIG.player : CONFIG.enemies[t.type]; }
   function newId(state) { return state.nextId++; }
+  // Human controlled tanks follow input commands. In 1v1 a human can be on either team and allies are AI.
+  function isHuman(t) { return t.human !== undefined ? t.human : t.team === 'player'; }
 
   function makeTank(state, props) {
     var t = {
@@ -126,6 +128,7 @@
     var rapid = t.team === 'player' && state.cheats && state.cheats.rapid;
     if ((t.mineCd > 0 || countMines(state, t.id) >= cfg.maxMines) && !rapid) return false;
     if (cfg.maxMines <= 0) return false;
+    if (state.duel && state.duel.mines === false) return false;
     var fuse = Math.round(CONFIG.mine.fuseSeconds * CONFIG.tickRate);
     state.mines.push({ id: newId(state), owner: t.id, ownerTeam: t.team, x: t.x, y: t.y, fuse: fuse, hot: false, beep: 40, flash: 0, dead: false });
     t.mineCd = cfg.mineCooldownTicks || 20;
@@ -193,7 +196,7 @@
     if (t.mineCd > 0) t.mineCd--;
 
     var aim = isFinite(cmd.aimAngle) ? cmd.aimAngle : t.turret;
-    if (t.team === 'player') t.turret = aim;
+    if (isHuman(t)) t.turret = aim;
     else t.turret = G.turnToward(t.turret, aim, cfg.turretTurn / CONFIG.tickRate);
 
     var mx = cmd.moveX || 0, my = cmd.moveY || 0, len = Math.hypot(mx, my);
@@ -208,7 +211,7 @@
     t.vx = (t.x - ox) * CONFIG.tickRate;
     t.vy = (t.y - oy) * CONFIG.tickRate;
 
-    if (t.team === 'player') {
+    if (isHuman(t)) {
       if (cmd.fire && !t.prevFire) tryFire(state, t, t.turret);
       if (cmd.mine && !t.prevMine) tryMine(state, t);
       t.prevFire = !!cmd.fire; t.prevMine = !!cmd.mine;
@@ -312,8 +315,24 @@
     state.blasts = state.blasts.filter(function (b) { return b.age < CONFIG.mine.blastTicks; });
   }
 
+  // 1v1 rounds: a side is out when all of its tanks are gone. Both gone at once is a draw.
+  function checkDuelEnd(state) {
+    if (state.status === 'playing') {
+      var a = state.tanks.filter(function (t) { return t.team === 'player' && t.alive; }).length;
+      var b = state.tanks.filter(function (t) { return t.team === 'enemy' && t.alive; }).length;
+      if (a > 0 && b > 0) return;
+      state.status = 'ended'; state.endTimer = 50;
+      state.duel.winner = a > 0 ? 0 : b > 0 ? 1 : -1;
+      state.events.push({ type: 'roundOver', winner: state.duel.winner });
+    } else {
+      state.endTimer--;
+      if (state.endTimer <= 0) { state.done = true; state.result = state.duel.winner === 0 ? 'p0' : state.duel.winner === 1 ? 'p1' : 'draw'; }
+    }
+  }
+
   function checkEnd(state) {
     if (state.done) return;
+    if (state.duel) { checkDuelEnd(state); return; }
     // The last enemy dying always wins at once, even if the player died in the same moment.
     if (state.status !== 'cleared' && enemiesAlive(state) === 0) {
       state.status = 'cleared'; state.endTimer = 0;
@@ -344,7 +363,7 @@
     for (var i = 0; i < state.tanks.length; i++) {
       var t = state.tanks[i];
       if (!t.alive) continue;
-      if (t.team === 'player') {
+      if (isHuman(t)) {
         applyTank(state, t, commands[t.slot] || IDLE);
       } else {
         t.invisible = t.type === 'white' && state.clock > CONFIG.whiteInvisibleAfter;
@@ -378,7 +397,7 @@
   function cloneState(state) { return JSON.parse(JSON.stringify(state)); }
 
   var api = {
-    createState: createState, step: step, cloneState: cloneState, IDLE: IDLE, makeTank: makeTank,
+    createState: createState, step: step, cloneState: cloneState, IDLE: IDLE, makeTank: makeTank, isHuman: isHuman,
     tankById: tankById, playersAlive: playersAlive, enemiesAlive: enemiesAlive,
     countBullets: countBullets, countMines: countMines, tryFire: tryFire, tryMine: tryMine,
     killTank: killTank, detonate: detonate, adminSpawn: adminSpawn, adminKillAll: adminKillAll
