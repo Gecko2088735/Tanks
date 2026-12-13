@@ -30,7 +30,8 @@
       fireWait: R.int(state, 90) + 30, mineWait: R.int(state, 120) + 60, thinkCd: R.int(state, 20),
       strafeT: 0, strafe: 1, retreatT: 0, wanderT: 0, aimT: 0, coverT: 0, planCd: R.int(state, 30),
       dx: 0, dy: 0, stuck: 0, freeT: 0, fx: 0, fy: 0, aim: t.turret, err: 0, plan: null, cover: null,
-      fleeT: 0, fleeX: 0, fleeY: 0, goalT: 0, goalX: 0, goalY: 0
+      fleeT: 0, fleeX: 0, fleeY: 0, goalT: 0, goalX: 0, goalY: 0,
+      pmx: 0, pmy: 0, turnHold: 0, emerg: false, blocked: false, pauseT: 0, commitT: 0, cx: 0, cy: 0
     };
   }
 
@@ -73,6 +74,8 @@
       if (!first) first = [ex, ey];
       if (inside || !liveMineNear(state, t.x + ex * 0.7, t.y + ey * 0.7, 0.1)) return [ex, ey];
     }
+    // Every way forward leads into a mine blast: stand still and pick a new goal rather than twitch at its edge.
+    if (first && !inside && t.ai) { t.ai.blocked = true; return [0, 0]; }
     return first || [0, 0];
   }
 
@@ -222,14 +225,18 @@
     var esc = mineEscape(state, t);
     var th = win > 0 ? bulletThreat(state, t, win) : null;
     var m = mv || [0, 0];
-    if (esc) m = norm(esc[0], esc[1]);
-    else if (th) m = th.dir;
+    var ai = t.ai;
+    // Once a dodge or an escape starts, stick with it for a moment so the tank does not flip at the edge.
+    if (ai.commitT > 0 && (ai.cx || ai.cy)) { ai.commitT--; m = [ai.cx, ai.cy]; }
+    else if (esc) { m = norm(esc[0], esc[1]); ai.cx = m[0]; ai.cy = m[1]; ai.commitT = 14; }
+    else if (th) { m = th.dir; ai.cx = m[0]; ai.cy = m[1]; ai.commitT = 8; }
     else if (m[0] || m[1]) {
       var u = norm(m[0], m[1]), sp = separation(state, t);
       m = [u[0] + sp[0] * 0.9, u[1] + sp[1] * 0.9];
     }
     var s = steer(state, t, m[0], m[1]);
     cmd.moveX = s[0]; cmd.moveY = s[1];
+    ai.emerg = !!(esc || th || ai.commitT > 0);
     return !!th;
   }
 
@@ -342,9 +349,11 @@
         if (tgt && R.chance(state, 0.65)) {
           var a = R.range(state, -PI, PI), rr = R.range(state, 2.5, 6);
           var p = G.nearestFree(state, tgt.x + Math.cos(a) * rr, tgt.y + Math.sin(a) * rr);
+          for (i = 0; i < 6 && liveMineNear(state, p.x, p.y, 0.6); i++) { a = R.range(state, -PI, PI); p = G.nearestFree(state, tgt.x + Math.cos(a) * rr, tgt.y + Math.sin(a) * rr); }
           ai.goalX = p.x; ai.goalY = p.y;
         } else {
           var q = G.nearestFree(state, R.range(state, 2, state.w - 2), R.range(state, 2, state.h - 2));
+          for (i = 0; i < 6 && liveMineNear(state, q.x, q.y, 0.6); i++) q = G.nearestFree(state, R.range(state, 2, state.w - 2), R.range(state, 2, state.h - 2));
           ai.goalX = q.x; ai.goalY = q.y;
         }
       }
@@ -423,10 +432,13 @@
     else if (!seen || d > P.keepMax) mv = chase(state, t, ai, tgt, P);
     else if (d < P.keepMin) mv = [-dx / d, -dy / d];
     else {
-      if (ai.strafeT <= 0) { ai.strafe = -ai.strafe || 1; ai.strafeT = R.int(state, 70) + 40; }
+      if (ai.strafeT <= 0) { ai.strafe = -ai.strafe || 1; ai.strafeT = R.int(state, 120) + 100; ai.pauseT = 20; }
       var sx = -dy / d * ai.strafe, sy = dx / d * ai.strafe;
-      if (!clearAhead(state, t, sx, sy, 0.9)) { ai.strafe = -ai.strafe; sx = -sx; sy = -sy; ai.strafeT = R.int(state, 50) + 30; }
-      mv = [sx, sy];
+      if (ai.pauseT > 0) mv = [0, 0];
+      else if (!clearAhead(state, t, sx, sy, 0.9)) {
+        // Hit a wall: stop for a moment, then go the other way for a good while.
+        ai.strafe = -ai.strafe; ai.pauseT = 25; ai.strafeT = R.int(state, 90) + 80; mv = [0, 0];
+      } else mv = [sx, sy];
     }
     applyMove(state, t, cmd, mv, P.dodge);
 
@@ -467,11 +479,33 @@
     }
   }
 
+  // Smooth the final move so a tank does not twitch back and forth. Sharp turns are blended, and
+  // after a big turn the tank holds its new heading for half a second. Dodging bullets and
+  // escaping mines skip this so reactions stay instant.
+  function smoothMove(state, t, ai, cmd) {
+    var wx = cmd.moveX, wy = cmd.moveY, wl = Math.hypot(wx, wy), pl = Math.hypot(ai.pmx, ai.pmy);
+    if (ai.turnHold > 0) ai.turnHold--;
+    if (!ai.emerg && wl > 0.1 && pl > 0.1) {
+      var dot = (wx * ai.pmx + wy * ai.pmy) / (wl * pl);
+      if (dot < 0.3) {
+        if (ai.turnHold > 0 && clearAhead(state, t, ai.pmx / pl, ai.pmy / pl, 0.7)) { wx = ai.pmx / pl * wl; wy = ai.pmy / pl * wl; }
+        else if (ai.turnHold <= 0) ai.turnHold = 30;
+      } else {
+        var bx = ai.pmx / pl * 0.5 + wx / wl * 0.5, by = ai.pmy / pl * 0.5 + wy / wl * 0.5, bl = Math.hypot(bx, by) || 1;
+        wx = bx / bl * wl; wy = by / bl * wl;
+      }
+    }
+    if (wl > 0.1) { ai.pmx = wx; ai.pmy = wy; } else { ai.pmx *= 0.8; ai.pmy *= 0.8; }
+    cmd.moveX = wx; cmd.moveY = wy;
+  }
+
   function think(state, t) {
     var cfg = CONFIG.enemies[t.type], ai = t.ai;
     ai.fireWait--; ai.mineWait--; ai.thinkCd--; ai.strafeT--; ai.retreatT--;
     ai.wanderT--; ai.aimT--; ai.coverT--; ai.planCd--; ai.fleeT--; ai.goalT--;
     var cmd = { moveX: 0, moveY: 0, aimAngle: t.turret, fire: false, mine: false };
+    ai.emerg = false; ai.blocked = false;
+    if (ai.pauseT > 0) ai.pauseT--;
     var tgt = nearestPlayer(state, t);
     switch (t.type) {
       case 'brown': brown(state, t, ai, cmd, tgt, cfg); break;
@@ -481,6 +515,8 @@
       case 'green': green(state, t, ai, cmd, tgt, cfg); break;
       default: tactical(state, t, ai, cmd, tgt, cfg, TACTICS[t.type]);
     }
+    if (ai.blocked) { ai.goalT = 0; ai.wanderT = 0; }
+    if (cfg.speed > 0) smoothMove(state, t, ai, cmd);
     if (cfg.speed > 0) {
       var want = Math.hypot(cmd.moveX, cmd.moveY) > 0.1;
       var spd = Math.hypot(t.vx, t.vy);

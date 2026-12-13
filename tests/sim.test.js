@@ -111,6 +111,7 @@ test('player bullet cap is 5', () => {
   const st = arena(open(30, 9));
   st.tanks[0].x = 2; st.tanks[0].y = 7.5;
   addEnemy(st, 'brown', 28, 7.5).ai.fireWait = 1e9;
+  addEnemy(st, 'brown', 28, 1.5).ai.fireWait = 1e9; // keeps the mission running if the first one is hit
   for (let i = 0; i < 40; i++) {
     SIM.step(st, { 0: fireCmd(0) });
     SIM.step(st, { 0: Object.assign({}, fireCmd(0), { fire: false }) });
@@ -378,4 +379,45 @@ test('stone blocks stop bullets and tanks like oak does', () => {
   const st = arena(rows.map((x) => x.join('')));
   assert.strictEqual(G.wallAt(st, 10.5, 4.5), true);
   assert.strictEqual(G.solidAt(st, 10.5, 4.5), true);
+});
+
+test('the mission ends the moment the last enemy dies', () => {
+  const st = arena(open(14, 9));
+  const e = addEnemy(st, 'brown', 10, 4.5); e.ai.fireWait = 1e9;
+  SIM.killTank(st, e, st.tanks[0].id);
+  SIM.step(st, {});
+  assert.strictEqual(st.done, true);
+  assert.strictEqual(st.result, 'cleared');
+});
+
+test('killing the last enemy while you are dying still counts as a clear', () => {
+  const st = arena(open(14, 9));
+  const e = addEnemy(st, 'brown', 10, 4.5); e.ai.fireWait = 1e9;
+  addEnemy(st, 'brown', 11, 6.5).ai.fireWait = 1e9;
+  SIM.killTank(st, st.tanks[0], e.id);
+  SIM.step(st, {});
+  assert.strictEqual(st.status, 'failed');
+  assert.strictEqual(st.done, false);
+  SIM.killTank(st, e, null);
+  SIM.killTank(st, st.tanks[2], null);
+  SIM.step(st, {});
+  assert.strictEqual(st.done, true);
+  assert.strictEqual(st.result, 'cleared');
+});
+
+test('fast bullets never cross a wall, even at corners', () => {
+  const st = arena(open(12, 9));
+  st.tanks[0].x = 1.5; st.tanks[0].y = 1.5;
+  addEnemy(st, 'brown', 10, 1.5).ai.fireWait = 1e9;
+  st.walls[4 * st.w + 5] = 1; st.walls[5 * st.w + 4] = 1; // two blocks touching at a corner
+  let crossings = 0;
+  for (let k = 0; k < 60; k++) {
+    const a = (k / 60) * Math.PI * 2;
+    st.bullets.push({ id: 2000 + k, owner: 999, ownerTeam: 'enemy', ownerSlot: -1, kind: 'rocket', x: 4.5, y: 4.5, vx: Math.cos(a) * 11, vy: Math.sin(a) * 11, bounces: 0, maxBounces: 0, age: 99, dead: false });
+  }
+  for (let i = 0; i < 60; i++) {
+    SIM.step(st, {});
+    st.bullets.forEach((b) => { if (G.solidAt(st, b.x, b.y)) crossings++; });
+  }
+  assert.strictEqual(crossings, 0);
 });

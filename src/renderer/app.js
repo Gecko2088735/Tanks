@@ -214,7 +214,7 @@
     var mt = CAMP.missionOf(run).title; hudLabel = 'Mission ' + run.missionNo + (mt ? ': ' + mt : '');
     var remaining = sim.tanks.filter(function (t) { return t.team === 'enemy'; });
     var cnt = {}; remaining.forEach(function (t) { cnt[t.type] = (cnt[t.type] || 0) + 1; });
-    $('introMode').textContent = coop ? 'CO-OP CAMPAIGN' : run.mode === 'campaign' ? 'CAMPAIGN' : 'PRACTICE';
+    $('introMode').textContent = coop ? 'CO-OP LEVELS' : run.mode === 'campaign' ? 'LEVELS' : 'PRACTICE';
     $('introTitle').textContent = 'Mission ' + run.missionNo;
     $('introName').textContent = CAMP.missionOf(run).title || '';
     $('introCount').textContent = 'Enemy tanks: ' + remaining.length;
@@ -292,7 +292,7 @@
       if (nr && !summary.completed) lines.push('<span class="sub" style="font-size:20px">Next extra life: Mission ' + nr + '</span>');
       if (run.mode === 'campaign' && summary.missionNo === CONFIG.missions.actOne) lines.push('<span class="good">First act beaten! All ' + CONFIG.missions.total + ' missions unlocked!</span>');
       $('clearLines').innerHTML = lines.join('<br>');
-      $('clearTitle').textContent = summary.completed ? 'CAMPAIGN COMPLETE!' : 'MISSION ' + summary.missionNo + ' CLEAR!';
+      $('clearTitle').textContent = summary.completed ? 'ALL LEVELS COMPLETE!' : 'MISSION ' + summary.missionNo + ' CLEAR!';
       var mc = $('clearMedal'); mc.innerHTML = '';
       if (summary.completed) medalRow(mc, run.medal);
       var canNext = !summary.completed && (run.mode === 'campaign' || SAVE.isUnlocked(save, run.missionNo));
@@ -303,12 +303,11 @@
       AUD.play('gameOver'); AUD.setLayers({});
       $('overLines').innerHTML = 'Tanks destroyed: ' + run.tanksDestroyed + '<br>Reached Mission ' + run.missionNo;
       medalRow($('overMedal'), run.medal);
-      $('b-over-again').textContent = run.mode === 'campaign' ? 'New Campaign' : 'Try Again';
+      $('b-over-again').textContent = run.mode === 'campaign' ? 'Start Over' : 'Try Again';
       $('b-over-again').style.display = coop && coop.role !== 'host' ? 'none' : 'block';
       if (coop && coop.role !== 'host') $('overLines').innerHTML += '<br>Waiting for the host to start a new game...';
       show('over');
     } else {
-      toast('Tank destroyed. Lives left: ' + run.lives);
       failTimer = setTimeout(beginMission, 700);
     }
   }

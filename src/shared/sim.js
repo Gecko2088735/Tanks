@@ -224,10 +224,16 @@
       var b = B[i];
       if (b.dead) continue;
       b.age++;
-      var nx = b.x + b.vx / CONFIG.tickRate, ny = b.y + b.vy / CONFIG.tickRate;
-      if (G.wallAt(state, nx, ny)) {
+      // Move in small sub steps so a fast rocket can never skip over a wall or squeeze through a corner.
+      var stepLen = Math.hypot(b.vx, b.vy) / CONFIG.tickRate, subs = Math.max(1, Math.ceil(stepLen / 0.025)), s, hitWall = false;
+      for (s = 0; s < subs; s++) {
+        var nx = b.x + b.vx / CONFIG.tickRate / subs, ny = b.y + b.vy / CONFIG.tickRate / subs;
+        if (G.stepBlocked(state, b.x, b.y, nx, ny)) { hitWall = true; break; }
+        b.x = nx; b.y = ny;
+      }
+      if (hitWall) {
         if (b.bounces < b.maxBounces) {
-          var v = G.reflect(state, b.x, b.y, b.vx, b.vy, nx, ny);
+          var v = G.reflect(state, b.x, b.y, b.vx, b.vy, b.x + b.vx / CONFIG.tickRate / subs, b.y + b.vy / CONFIG.tickRate / subs);
           b.vx = v[0]; b.vy = v[1]; b.bounces++;
           state.events.push({ type: 'ricochet', x: b.x, y: b.y, kind: b.kind });
         } else {
@@ -235,7 +241,7 @@
           state.events.push({ type: 'bulletWall', x: b.x, y: b.y, kind: b.kind });
           continue;
         }
-      } else { b.x = nx; b.y = ny; }
+      }
 
       var hitR = CONFIG.tankRadius + CONFIG.bulletRadius;
       for (j = 0; j < state.tanks.length; j++) {
@@ -307,12 +313,17 @@
   }
 
   function checkEnd(state) {
+    if (state.done) return;
+    // The last enemy dying always wins at once, even if the player died in the same moment.
+    if (state.status !== 'cleared' && enemiesAlive(state) === 0) {
+      state.status = 'cleared'; state.endTimer = 0;
+      state.bullets = []; state.mines = [];
+      state.events.push({ type: 'missionCleared' });
+      state.done = true; state.result = 'cleared';
+      return;
+    }
     if (state.status === 'playing') {
-      if (enemiesAlive(state) === 0) {
-        state.status = 'cleared'; state.endTimer = CONFIG.endDelayTicks;
-        state.bullets = []; state.mines = [];
-        state.events.push({ type: 'missionCleared' });
-      } else if (playersAlive(state) === 0) {
+      if (playersAlive(state) === 0) {
         state.status = 'failed'; state.endTimer = CONFIG.endDelayTicks;
         state.events.push({ type: 'playersDead' });
       }

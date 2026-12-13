@@ -16,6 +16,14 @@
     var v = state.walls[gy * state.w + gx];
     return v === 1 || v === 3;
   }
+  // A step from (x,y) to (nx,ny) is blocked if the end is in a wall, or if it squeezes diagonally
+  // between two blocks that only touch at a corner. Fast bullets used to slip through those gaps.
+  function stepBlocked(state, x, y, nx, ny) {
+    if (wallAt(state, nx, ny)) return true;
+    var gx0 = Math.floor(x), gy0 = Math.floor(y), gx1 = Math.floor(nx), gy1 = Math.floor(ny);
+    if (gx0 !== gx1 && gy0 !== gy1) return wallAt(state, gx1 + 0.5, gy0 + 0.5) && wallAt(state, gx0 + 0.5, gy1 + 0.5);
+    return false;
+  }
   function solidAt(state, x, y) {
     var gx = Math.floor(x), gy = Math.floor(y);
     if (gx < 0 || gy < 0 || gx >= state.w || gy >= state.h) return true;
@@ -64,7 +72,10 @@
     var n = Math.max(1, Math.ceil(d / 0.15));
     for (var i = 1; i < n; i++) {
       var t = i / n;
-      if (wallAt(state, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)) return false;
+      var px = x0 + (x1 - x0) * t, py = y0 + (y1 - y0) * t;
+      if (wallAt(state, px, py)) return false;
+      var pt = (i - 1) / n;
+      if (stepBlocked(state, x0 + (x1 - x0) * pt, y0 + (y1 - y0) * pt, px, py)) return false;
     }
     return true;
   }
@@ -75,7 +86,7 @@
     var step = 0.12, px = x, py = y, vx = Math.cos(angle), vy = Math.sin(angle), b = 0, len = 0, iter = 0;
     while (len < maxLen && iter++ < 900) {
       var nx = px + vx * step, ny = py + vy * step;
-      if (wallAt(state, nx, ny)) {
+      if (stepBlocked(state, px, py, nx, ny)) {
         if (b >= maxBounces) return { hit: false, self: false, len: len, bounces: b };
         var v = reflect(state, px, py, vx, vy, nx, ny);
         vx = v[0]; vy = v[1]; b++;
@@ -166,7 +177,7 @@
   }
 
   var api = {
-    TAU: TAU, wallAt: wallAt, solidAt: solidAt, circleWall: circleWall, angDiff: angDiff, turnToward: turnToward, dist: dist,
+    TAU: TAU, wallAt: wallAt, stepBlocked: stepBlocked, solidAt: solidAt, circleWall: circleWall, angDiff: angDiff, turnToward: turnToward, dist: dist,
     reflect: reflect, los: los, traceShot: traceShot, findShot: findShot, flowField: flowField,
     flowStep: flowStep, nearestFree: nearestFree
   };
