@@ -53,6 +53,7 @@ You are always blue on your own screen. With 3 or 4 players the party splits int
 - Points: Every Round: buy new tanks each round, rounds can be changed.
 - Custom: choose rounds, buying (off, once, every round), points and mines, and build your own map in the Map Editor.
   The map you draw is used for the whole match. Tanks you place belong to Start 1 or Start 2.
+  You can save up to 8 maps under My Maps in the editor. Click a saved map to load it, X twice to delete it.
 The start points swap every round and keep swapping across rematches.
 If both players are gone and the leftover tanks cannot reach each other, or nobody has died for a minute,
 Sudden Death starts: everyone is visible and bullets bounce for ever, so somebody always wins.

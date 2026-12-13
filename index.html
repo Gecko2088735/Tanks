@@ -173,6 +173,16 @@
   #edBox { width: 1090px; padding: 12px 18px 12px; }
   #edMain { display: flex; gap: 16px; align-items: flex-start; justify-content: center; }
   #edCanvas { border: 4px solid #241709; border-radius: 4px; cursor: crosshair; width: 770px; height: 490px; image-rendering: pixelated; }
+  #edSaved { margin-top: 8px; text-align: left; }
+  #edSaved h3 { margin: 0 0 4px; font-size: 14px; letter-spacing: 2px; color: #e0c288; }
+  #edSavedBar { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+  #edName { font: 700 16px "Trebuchet MS", Verdana, sans-serif; padding: 6px 10px; width: 220px; border-radius: 5px; border: 2px solid #5a4528; background: #fff3d6; color: #3a2a12; }
+  #edSlots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #edSlots .slot { display: flex; align-items: stretch; gap: 3px; }
+  #edSlots .slot .abtn { font-size: 14px; padding: 6px 6px; }
+  #edSlots .slot .load { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #edSlots .slot .del { padding: 6px 9px; }
+  #edSlots .empty { font: 700 13px "Trebuchet MS", Verdana, sans-serif; color: #b79f78; border: 2px dashed #5a4528; border-radius: 5px; padding: 7px; text-align: center; }
   #edSide { width: 240px; text-align: left; }
   #edTools { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
   #edTools .abtn { font-size: 15px; padding: 7px 4px; }
@@ -332,6 +342,11 @@
             <div id="edNote"></div>
             <button class="abtn" id="b-ed-blank">Blank map</button>
           </div>
+        </div>
+        <div id="edSaved">
+          <h3 id="edSavedTitle">MY MAPS</h3>
+          <div id="edSavedBar"><input id="edName" type="text" maxlength="16" placeholder="Map name" autocomplete="off" spellcheck="false"><button class="abtn" id="b-ed-save">Save Map</button></div>
+          <div id="edSlots"></div>
         </div>
         <div class="row" style="margin-top:8px"><button class="btn small" id="b-ed-done">Use This Map</button><button class="btn alt small" id="b-ed-cancel">Cancel</button></div>
       </div>

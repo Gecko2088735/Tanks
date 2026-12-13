@@ -432,3 +432,28 @@ test('co-op starts with 2 lives and a solo run with 3', () => {
   assert.strictEqual(C.newRun({ mode: 'campaign', seed: 1, coop: true }).lives, 2);
   assert.strictEqual(C.newRun({ mode: 'campaign', seed: 1 }).lives, 3);
 });
+
+test('saved maps: up to 8, same name replaces, bad maps are refused, and they survive a reload', () => {
+  const D = require('../src/shared/duel');
+  const save = S.sanitize(null);
+  assert.deepStrictEqual(save.maps, []);
+  const lay = D.blankLayout();
+  for (let i = 1; i <= 8; i++) assert.strictEqual(S.saveMap(save, 'Map ' + i, lay), 'saved');
+  assert.strictEqual(save.maps.length, 8);
+  assert.strictEqual(S.saveMap(save, 'Another', lay), 'full');
+  assert.strictEqual(save.maps.length, 8);
+  assert.strictEqual(S.saveMap(save, 'map 3', lay), 'replaced');
+  assert.strictEqual(save.maps.length, 8);
+  assert.strictEqual(S.saveMap(save, 'x', { rows: ['bad'] }), 'bad');
+  const again = S.sanitize(JSON.parse(JSON.stringify(save)));
+  assert.strictEqual(again.maps.length, 8);
+  assert.deepStrictEqual(again.maps[0].layout, save.maps[0].layout);
+  S.deleteMap(save, 0);
+  assert.strictEqual(save.maps.length, 7);
+  assert.strictEqual(S.saveMap(save, 'Fresh', lay), 'saved');
+  // a hand edited save with too many maps or junk is trimmed
+  const junk = JSON.parse(JSON.stringify(save));
+  for (let i = 0; i < 20; i++) junk.maps.push({ name: 'J' + i, layout: lay });
+  junk.maps.push(null, { name: 5 });
+  assert.strictEqual(S.sanitize(junk).maps.length, 8);
+});

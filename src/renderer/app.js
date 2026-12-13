@@ -996,7 +996,7 @@
     ed = { rows: [], a: [1, 1], b: [20, 12], units: [], tool: 'oak', type: 'red', side: 0 };
     if (dsetup.layout) { ed.rows = dsetup.layout.rows.map(function (r) { return r.split(''); }); ed.a = dsetup.layout.a.slice(); ed.b = dsetup.layout.b.slice(); ed.units = dsetup.layout.units.map(function (u) { return u.slice(); }); }
     else edBlank();
-    paintEdTools(); drawEditor(); show('editor');
+    $('edName').value = ''; paintSavedMaps(); paintEdTools(); drawEditor(); show('editor');
   }
   function paintEdTools() {
     var box = $('edTools'); box.innerHTML = '';
@@ -1060,6 +1060,40 @@
   $('edCanvas').addEventListener('mousedown', function (e) { if (e.button !== 0) return; edDown = true; var p = edCell(e); edPaint(p[0], p[1]); });
   $('edCanvas').addEventListener('mousemove', function (e) { if (!edDown) return; if (['unit', 'a', 'b'].indexOf(ed.tool) >= 0) return; var p = edCell(e); edPaint(p[0], p[1]); });
   window.addEventListener('mouseup', function () { edDown = false; });
+  // Saved maps: up to SAVE.MAX_MAPS, kept in the save file for good.
+  function edLayoutNow() { return { rows: ed.rows.map(function (r) { return r.join(''); }), a: ed.a, b: ed.b, units: ed.units }; }
+  function paintSavedMaps() {
+    var box = $('edSlots'); box.innerHTML = '';
+    $('edSavedTitle').textContent = 'MY MAPS (' + save.maps.length + ' OF ' + SAVE.MAX_MAPS + ')';
+    for (var i = 0; i < SAVE.MAX_MAPS; i++) {
+      var m = save.maps[i], d = document.createElement('div');
+      if (!m) { d.className = 'empty'; d.textContent = 'Empty'; box.appendChild(d); continue; }
+      d.className = 'slot';
+      var ld = document.createElement('button'); ld.className = 'abtn load'; ld.textContent = m.name; ld.title = 'Load ' + m.name;
+      var dl = document.createElement('button'); dl.className = 'abtn red del'; dl.textContent = 'X'; dl.title = 'Delete ' + m.name;
+      (function (idx) {
+        ld.onclick = function () {
+          AUD.play('click'); var mm = save.maps[idx];
+          ed.rows = mm.layout.rows.map(function (r) { return r.split(''); }); ed.a = mm.layout.a.slice(); ed.b = mm.layout.b.slice();
+          ed.units = mm.layout.units.map(function (u) { return u.slice(); });
+          $('edName').value = mm.name; paintEdTools(); drawEditor(); toast('Loaded ' + mm.name);
+        };
+        dl.onclick = function () {
+          var nm = save.maps[idx].name;
+          if (dl.getAttribute('data-sure') !== '1') { dl.setAttribute('data-sure', '1'); dl.textContent = 'Sure?'; setTimeout(function () { dl.setAttribute('data-sure', ''); dl.textContent = 'X'; }, 2500); return; }
+          AUD.play('back'); SAVE.deleteMap(save, idx); persist(); paintSavedMaps(); toast('Deleted ' + nm);
+        };
+      })(i);
+      d.appendChild(ld); d.appendChild(dl); box.appendChild(d);
+    }
+  }
+  $('b-ed-save').onclick = function () {
+    var r = SAVE.saveMap(save, $('edName').value, edLayoutNow());
+    if (r === 'full') { AUD.play('back'); toast('You can save up to ' + SAVE.MAX_MAPS + ' maps. Delete one first.'); return; }
+    if (r === 'bad') { AUD.play('back'); toast('That map cannot be saved.'); return; }
+    AUD.play('click'); persist(); paintSavedMaps();
+    toast(r === 'replaced' ? 'Map replaced' : 'Map saved');
+  };
   $('b-ed-blank').onclick = function () { AUD.play('back'); edBlank(); drawEditor(); paintEdTools(); };
   $('b-ed-cancel').onclick = function () { AUD.play('back'); refreshMapScreen(); show('dmap'); };
   $('b-ed-done').onclick = function () {
@@ -1364,6 +1398,7 @@
     screen: function () { return screen; },
     startPractice: startPractice, startCampaign: startCampaign, openLevels: openLevels, openOptions: function () { loadOptionsUi(); show('options'); },
     skipIntro: startPlay, togglePause: togglePause, goMenu: goMenu,
+    openEditor: function () { if (!dsetup) dsetup = { cfg: {}, layout: null, useLayout: false, page: 0 }; openEditor(); },
     advance: function (n, cmd) { for (var i = 0; i < n && !sim.done; i++) stepWith(cmd || { moveX: 0, moveY: 0, aimAngle: 0, fire: false, mine: false }); },
     sim: function () { return sim; }, run: function () { return run; },
     setSave: function (s) { save = SAVE.sanitize(s); updateMenu(); },

@@ -8,6 +8,9 @@
   var CAMP = isNode ? require('./campaign') : TK.campaign;
   var STATS = isNode ? require('./stats') : TK.stats;
   var PARTY = isNode ? require('./party') : TK.party;
+  // duel.js loads after this file in the page, so look it up only when it is needed
+  function duelApi() { return isNode ? require('./duel') : TK.duel; }
+  var MAX_MAPS = 8;
 
   function defaultSave() {
     return {
@@ -15,6 +18,7 @@
       options: { musicVolume: 0.6, sfxVolume: 0.8, muted: false, fullscreen: true, showFps: false, fpsCap: 60, unlockAll: false, server: '' },
       progress: { fullUnlocked: false, cleared: [], bestMedal: 0, bestTanks: 0, totalTanks: 0, campaignsWon: 0 },
       profile: { name: '', avatar: { k: 'tank', id: 'player' } },   // shown to other players, kept for good
+      maps: [],                                     // maps made in the map editor, up to MAX_MAPS
       stats: STATS.defaultStats()
     };
   }
@@ -43,8 +47,33 @@
     var pr = raw.profile || {};
     d.profile = { name: typeof pr.name === 'string' ? PARTY.cleanName(pr.name, '') : '', avatar: PARTY.cleanAvatar(pr.avatar) };
     d.stats = STATS.sanitize(raw.stats);
+    if (Array.isArray(raw.maps)) {
+      raw.maps.forEach(function (m) {
+        if (!m || typeof m !== 'object' || d.maps.length >= MAX_MAPS) return;
+        var lay = duelApi().cleanLayout(m.layout);
+        if (lay) d.maps.push({ name: cleanMapName(m.name, d.maps.length + 1), layout: lay });
+      });
+    }
     return d;
   }
+
+  function cleanMapName(n, i) {
+    var t = typeof n === 'string' ? n.replace(/[^A-Za-z0-9 _\-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16) : '';
+    return t || 'Map ' + i;
+  }
+  // Saves a map in the list. A map with the same name is replaced. Returns 'saved', 'replaced', 'full' or 'bad'.
+  function saveMap(save, name, layout) {
+    var lay = duelApi().cleanLayout(layout);
+    if (!lay) return 'bad';
+    var nm = cleanMapName(name, save.maps.length + 1), low = nm.toLowerCase();
+    for (var i = 0; i < save.maps.length; i++) {
+      if (save.maps[i].name.toLowerCase() === low) { save.maps[i] = { name: nm, layout: lay }; return 'replaced'; }
+    }
+    if (save.maps.length >= MAX_MAPS) return 'full';
+    save.maps.push({ name: nm, layout: lay });
+    return 'saved';
+  }
+  function deleteMap(save, index) { if (index >= 0 && index < save.maps.length) save.maps.splice(index, 1); }
 
   // Highest mission number the player may start from Level Select.
   function maxUnlocked(save) {
@@ -70,6 +99,6 @@
     return save;
   }
 
-  var api = { defaultSave: defaultSave, sanitize: sanitize, maxUnlocked: maxUnlocked, isUnlocked: isUnlocked, recordAttempt: recordAttempt };
+  var api = { defaultSave: defaultSave, sanitize: sanitize, maxUnlocked: maxUnlocked, isUnlocked: isUnlocked, recordAttempt: recordAttempt, saveMap: saveMap, deleteMap: deleteMap, MAX_MAPS: MAX_MAPS };
   if (isNode) module.exports = api; else TK.save = api;
 })();
