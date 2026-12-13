@@ -338,3 +338,44 @@ test('enemy AI behaviors are distinct: mobile types move, immobile types stay pu
   assert.strictEqual(moved.green, 0, 'green never moves');
   ['teal', 'red', 'purple', 'white', 'black'].forEach((k) => { if (moved[k] !== undefined) assert.ok(moved[k] > 0.5, k + ' moves, moved ' + moved[k]); });
 });
+
+function wallsAfterBlast(rows, mineX, mineY) {
+  const st = arena(rows);
+  st.tanks[0].x = 18.5; st.tanks[0].y = 5.5;
+  addEnemy(st, 'brown', 19.5, 1.5).ai.fireWait = 1e9;
+  st.mines.push({ id: 810, owner: st.tanks[0].id, ownerTeam: 'player', x: mineX, y: mineY, fuse: 2, hot: false, beep: 40, flash: 0, dead: false });
+  const w0 = st.walls.slice();
+  const events = [];
+  for (let i = 0; i < 6; i++) { SIM.step(st, {}); st.events.forEach((e) => events.push(e)); }
+  return { st, w0, events };
+}
+
+test('a mine blast breaks nearby oak blocks but never stone or the border', () => {
+  const rows = open(22, 11).map((r) => r.split(''));
+  rows[4][6] = '#'; rows[4][7] = 'S'; rows[5][6] = '#'; rows[1][6] = '#';
+  const r = wallsAfterBlast(rows.map((x) => x.join('')), 6.5, 4.5 + 0.9);
+  const idx = (x, y) => y * 22 + x;
+  assert.strictEqual(r.st.walls[idx(6, 4)], 0, 'oak next to the mine breaks');
+  assert.strictEqual(r.st.walls[idx(7, 4)], 3, 'stone next to the mine stays');
+  assert.strictEqual(r.st.walls[idx(6, 1)], 1, 'oak far away stays');
+  for (let x = 0; x < 22; x++) { assert.strictEqual(r.st.walls[x], 1, 'top border intact'); }
+  assert.ok(r.events.filter((e) => e.type === 'blockBreak').length >= 2, 'break events are sent');
+  assert.ok(r.st.wallRev > 0, 'walls revision moves so cached paths refresh');
+});
+
+test('a broken block opens the path for enemies and bullets', () => {
+  const rows = open(22, 9).map((r) => r.split(''));
+  rows[4][10] = '#';
+  const st = arena(rows.map((x) => x.join('')));
+  assert.strictEqual(G.wallAt(st, 10.5, 4.5), true);
+  st.walls[4 * 22 + 10] = 0; st.wallRev++;
+  assert.strictEqual(G.wallAt(st, 10.5, 4.5), false);
+});
+
+test('stone blocks stop bullets and tanks like oak does', () => {
+  const rows = open(22, 9).map((r) => r.split(''));
+  rows[4][10] = 'S';
+  const st = arena(rows.map((x) => x.join('')));
+  assert.strictEqual(G.wallAt(st, 10.5, 4.5), true);
+  assert.strictEqual(G.solidAt(st, 10.5, 4.5), true);
+});

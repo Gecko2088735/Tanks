@@ -31,6 +31,7 @@
       proximitySeconds: 3,      // when an enemy comes close the mine goes off in this long instead
       proximityRadius: 2.5,     // tiles. Only the other team sets this off. It can shorten the fuse, never lengthen it.
       blastRadius: 2.0,        // tiles
+      blockRadius: 1.7,        // oak blocks whose center is this close to a blast break
       triggerRadius: 0.3,      // a bullet this close to a mine sets it off
       blastTicks: 36           // how long the blast effect stays in the state
     },

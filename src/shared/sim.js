@@ -31,7 +31,7 @@
     var slots = opts.players || [0];
     var killed = opts.killedSpawns || [];
     var state = {
-      v: 1, tick: 0, clock: 0, missionNo: mission.n, w: mission.w, h: mission.h, walls: mission.walls.slice(),
+      v: 1, tick: 0, clock: 0, missionNo: mission.n, w: mission.w, h: mission.h, walls: mission.walls.slice(), wallRev: 0,
       rng: opts.rngSeed != null ? (opts.rngSeed >>> 0) : R.hash(opts.seed || 1, mission.n * 7 + 13),
       nextId: 1, freeze: opts.freeze == null ? CONFIG.freezeTicks : opts.freeze,
       tanks: [], bullets: [], mines: [], blasts: [], wrecks: [], events: [],
@@ -147,12 +147,29 @@
     }
   }
 
+  // A mine blast breaks oak blocks close to it. Stone blocks and the border never break.
+  function breakBlocks(state, m) {
+    var r = CONFIG.mine.blockRadius, x0 = Math.floor(m.x - r), x1 = Math.floor(m.x + r), y0 = Math.floor(m.y - r), y1 = Math.floor(m.y + r);
+    for (var gy = y0; gy <= y1; gy++) {
+      for (var gx = x0; gx <= x1; gx++) {
+        if (gx < 1 || gy < 1 || gx >= state.w - 1 || gy >= state.h - 1) continue;
+        var i = gy * state.w + gx;
+        if (state.walls[i] !== 1) continue;
+        if (G.dist(gx + 0.5, gy + 0.5, m.x, m.y) > r) continue;
+        state.walls[i] = 0;
+        state.wallRev = (state.wallRev || 0) + 1;
+        state.events.push({ type: 'blockBreak', x: gx + 0.5, y: gy + 0.5 });
+      }
+    }
+  }
+
   function detonate(state, m, killerId) {
     if (m.dead) return;
     m.dead = true;
     var rad = CONFIG.mine.blastRadius;
     state.blasts.push({ id: newId(state), x: m.x, y: m.y, age: 0, radius: rad });
     state.events.push({ type: 'explosion', x: m.x, y: m.y });
+    breakBlocks(state, m);
     var owner = m.owner;
     for (var i = 0; i < state.tanks.length; i++) {
       var t = state.tanks[i];

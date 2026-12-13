@@ -22,35 +22,52 @@
     return 'rgb(' + c(r) + ',' + c(g) + ',' + c(b) + ')';
   }
 
-  /* ---------- wood ---------- */
-  var WOOD = ['#a8763f', '#9c6c38', '#b08048', '#a07040'];
+  /* ---------- blocks: 16 by 16 pixel textures drawn at 3x ---------- */
+  var PX = T / 16;
+  function px(ctx, ox, oy, x, y, color) { ctx.fillStyle = color; ctx.fillRect(ox + x * PX, oy + y * PX, PX, PX); }
+  function pick(rand, list) { return list[(rand() * list.length) | 0]; }
 
-  // A wood block: three flat planks on top, a darker front face, grain, a knot, and four nails.
-  function drawBlock(ctx, px, py, rand) {
-    var depth = 8, th = T - depth, i;
-    ctx.fillStyle = '#5a3a1c'; ctx.fillRect(px, py + th, T, depth);               // front face
-    ctx.fillStyle = '#46290f'; ctx.fillRect(px, py + T - 2, T, 2);
-    ctx.fillStyle = '#4f3217'; ctx.fillRect(px + T / 2 | 0, py + th, 1, depth);    // front seam
-    var ph = th / 3;
-    for (i = 0; i < 3; i++) {                                                      // planks
-      ctx.fillStyle = WOOD[(rand() * WOOD.length) | 0];
-      ctx.fillRect(px, py + i * ph, T, ph);
-      ctx.fillStyle = 'rgba(60,32,10,0.30)';                                        // grain lines
-      for (var g = 0; g < 3; g++) {
-        var gy = py + i * ph + 3 + g * 4 + rand() * 1.5;
-        ctx.fillRect(px + 2 + rand() * 6, gy, 10 + rand() * 22, 1);
+  // Oak planks in the style of the classic voxel game: four planks stacked, dark seams,
+  // a vertical joint in each row, and speckled grain.
+  var OAK = ['#a98348', '#a98348', '#a98348', '#b48d52', '#9c773f', '#97733c'];
+  function drawOak(ctx, ox, oy, rand) {
+    var row, x, y, i;
+    for (row = 0; row < 4; row++) {
+      var joint = 3 + ((rand() * 10) | 0), tone = pick(rand, OAK);
+      for (y = 0; y < 4; y++) {
+        for (x = 0; x < 16; x++) {
+          var c = rand() < 0.28 ? pick(rand, OAK) : tone;
+          if (y === 3) c = '#6c4d26';                                   // seam under each plank
+          else if (x === joint) c = '#80602f';                           // vertical joint
+          px(ctx, ox, oy, x, row * 4 + y, c);
+        }
       }
-      ctx.fillStyle = '#5d3b18'; ctx.fillRect(px, py + (i + 1) * ph - 1, T, 1);     // seam between planks
+      for (i = 0; i < 3; i++) {                                           // grain dashes
+        var gx = (rand() * 12) | 0, gy = row * 4 + ((rand() * 3) | 0), gl = 2 + ((rand() * 3) | 0);
+        for (x = 0; x < gl; x++) if (gx + x !== joint) px(ctx, ox, oy, gx + x, gy, '#926d38');
+      }
     }
-    if (rand() < 0.6) {                                                            // knot
-      var kx = px + 8 + rand() * (T - 22), ky = py + 4 + rand() * (th - 10);
-      ctx.fillStyle = '#6c4521'; ctx.beginPath(); ctx.ellipse(kx + 3, ky + 3, 3.6, 2.6, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#4c2e12'; ctx.beginPath(); ctx.ellipse(kx + 3, ky + 3, 1.6, 1.1, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,235,190,0.22)'; ctx.fillRect(ox, oy, T, 2); ctx.fillRect(ox, oy, 2, T);   // top and left catch light
+    ctx.fillStyle = 'rgba(40,24,6,0.35)'; ctx.fillRect(ox, oy + T - 3, T, 3); ctx.fillRect(ox + T - 3, oy, 3, T);
+  }
+
+  // Stone blocks: grey bricks with dark mortar. They look different on purpose: these never break.
+  var STONE = ['#808080', '#808080', '#8a8a8a', '#767676', '#6e6e6e'];
+  function drawStone(ctx, ox, oy, rand) {
+    var row, x, y;
+    for (row = 0; row < 2; row++) {
+      var shift = row === 0 ? 4 : 12, tone = pick(rand, STONE);
+      for (y = 0; y < 8; y++) {
+        for (x = 0; x < 16; x++) {
+          var c = rand() < 0.3 ? pick(rand, STONE) : tone;
+          if (y === 7) c = '#4f4f4f';                                    // mortar line
+          else if (x === shift % 16 || x === (shift + 8) % 16) c = '#5c5c5c';
+          px(ctx, ox, oy, x, row * 8 + y, c);
+        }
+      }
     }
-    ctx.fillStyle = '#3a2410';                                                     // nails
-    [[4, 4], [T - 6, 4], [4, th - 6], [T - 6, th - 6]].forEach(function (n) { ctx.fillRect(px + n[0], py + n[1], 2, 2); });
-    ctx.fillStyle = 'rgba(255,230,180,0.30)'; ctx.fillRect(px, py, T, 1); ctx.fillRect(px, py, 1, th);  // top edge catch
-    ctx.fillStyle = 'rgba(40,20,5,0.35)'; ctx.fillRect(px + T - 1, py, 1, th);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(ox, oy, T, 2); ctx.fillRect(ox, oy, 2, T);
+    ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.fillRect(ox, oy + T - 3, T, 3); ctx.fillRect(ox + T - 3, oy, 3, T);
   }
 
   /* ---------- arena (floor, border, blocks, pits) pre-rendered once per mission ---------- */
@@ -83,26 +100,35 @@
     }
     // Hard edged shade along the inside of the border.
     ctx.fillStyle = 'rgba(40,25,8,0.18)'; ctx.fillRect(T, T, w - 2 * T, 6); ctx.fillRect(T, T, 6, h - 2 * T);
-    // Pits: a flat dark hole with a lit rim on the top and left.
+    // Pits: a dark void texture. Neighbouring pit tiles join up with no seams. Only the outer
+    // edges get a lip: a shadow band on top and left, a lit dirt edge on the bottom and right.
+    function isPit(gx, gy) { return gx >= 0 && gy >= 0 && gx < state.w && gy < state.h && state.walls[gy * state.w + gx] === 2; }
+    var VOID = ['#1c1a20', '#1c1a20', '#1c1a20', '#25222b', '#17151b'];
     for (y = 1; y < state.h - 1; y++) {
       for (x = 1; x < state.w - 1; x++) {
-        if (state.walls[y * state.w + x] !== 2) continue;
-        var hx = x * T, hy = y * T;
-        ctx.fillStyle = '#7a6a48'; ctx.fillRect(hx, hy, T, T);
-        ctx.fillStyle = '#2b2118'; ctx.fillRect(hx + 3, hy + 3, T - 6, T - 6);
-        ctx.fillStyle = '#1b140d'; ctx.fillRect(hx + 3, hy + 3, T - 6, 5); ctx.fillRect(hx + 3, hy + 3, 5, T - 6);
-        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(hx + T - 3, hy, 3, T); ctx.fillRect(hx, hy + T - 3, T, 3);
+        if (!isPit(x, y)) continue;
+        var hx = x * T, hy = y * T, pr = rng(((seed || 1) * 31 + y * 64 + x) >>> 0), qx, qy;
+        for (qy = 0; qy < 16; qy++) for (qx = 0; qx < 16; qx++) px(ctx, hx, hy, qx, qy, pick(pr, VOID));
+        if (!isPit(x, y - 1)) { ctx.fillStyle = '#0d0c10'; ctx.fillRect(hx, hy, T, 9); }
+        if (!isPit(x - 1, y)) { ctx.fillStyle = '#0d0c10'; ctx.fillRect(hx, hy, 9, T); }
+        if (!isPit(x, y + 1)) { ctx.fillStyle = '#a89468'; ctx.fillRect(hx, hy + T - 3, T, 3); }
+        if (!isPit(x + 1, y)) { ctx.fillStyle = '#a89468'; ctx.fillRect(hx + T - 3, hy, 3, T); }
       }
     }
-    // Block shadows on the floor (flat, offset).
+    // Block shadows on the floor (flat, offset), then the blocks. Each tile has its own seed,
+    // so redrawing after a block breaks never changes how the other blocks look.
+    function isBlock(v) { return v === 1 || v === 3; }
     for (y = 1; y < state.h - 1; y++) {
       for (x = 1; x < state.w - 1; x++) {
-        if (state.walls[y * state.w + x] === 1) { ctx.fillStyle = 'rgba(70,50,20,0.28)'; ctx.fillRect(x * T + 4, y * T + 6, T, T); }
+        if (isBlock(state.walls[y * state.w + x])) { ctx.fillStyle = 'rgba(70,50,20,0.28)'; ctx.fillRect(x * T + 4, y * T + 6, T, T); }
       }
     }
     for (y = 1; y < state.h - 1; y++) {
       for (x = 1; x < state.w - 1; x++) {
-        if (state.walls[y * state.w + x] === 1) drawBlock(ctx, x * T, y * T, rand);
+        var v = state.walls[y * state.w + x];
+        if (!isBlock(v)) continue;
+        var br = rng(((seed || 1) * 977 + y * 64 + x) >>> 0);
+        if (v === 1) drawOak(ctx, x * T, y * T, br); else drawStone(ctx, x * T, y * T, br);
       }
     }
     return c;

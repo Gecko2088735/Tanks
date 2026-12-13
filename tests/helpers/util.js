@@ -2,14 +2,14 @@
 const SIM = require('../../src/shared/sim');
 const CONFIG = require('../../src/shared/config');
 
-// Build an arena state from ASCII rows. '#' wall, '.' floor, P player.
+// Build an arena state from ASCII rows. '#' oak block, 'S' stone block, '.' floor, P player.
 // The rows describe the whole grid. Enemy tanks are added by the test.
 function arena(rows, opts) {
   const h = rows.length, w = rows[0].length;
   const walls = [];
   let player = { x: 2.5, y: 2.5 };
   rows.forEach((r, y) => r.split('').forEach((c, x) => {
-    walls.push(c === '#' ? 1 : 0);
+    walls.push(c === '#' ? 1 : c === 'S' ? 3 : 0);
     if (c === 'P') player = { x: x + 0.5, y: y + 0.5 };
   }));
   const mission = { n: 1, name: 'T', w, h, walls, players: [player, { x: player.x, y: player.y + 1 }], enemies: [], enemyCount: 0 };

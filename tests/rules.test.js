@@ -99,7 +99,7 @@ test('pits stop tanks but not bullets', () => {
 });
 
 test('mission 4 is very open, mission 27 has no blocks, mission 82 uses arena 4, mission 108 uses arena 1', () => {
-  const count = (m) => m.walls.filter((v) => v === 1).length - (2 * m.w + 2 * (m.h - 2));
+  const count = (m) => m.walls.filter((v) => v === 1 || v === 3).length - (2 * m.w + 2 * (m.h - 2));
   assert.ok(count(L.getMission(4, 1)) <= 8);
   assert.strictEqual(count(L.getMission(27, 1)), 0);
   assert.deepStrictEqual(L.getMission(82, 1).walls, L.getMission(4, 1).walls);
@@ -402,4 +402,18 @@ test('runs that used admin cheats never change the best scores', () => {
   S.recordAttempt(save, run, clearMission(run));
   assert.strictEqual(save.progress.bestTanks, 0);
   assert.strictEqual(save.progress.bestMedal, 0);
+});
+
+test('every arena keeps some stone that a mine can never clear, and the border is stone', () => {
+  const LEV = require('../src/shared/levels');
+  for (let n = 1; n <= 32; n++) {
+    const m = LEV.parseArena(n), w = 24;
+    let stone = 0, oak = 0;
+    m.walls.forEach((v, i) => {
+      const x = i % w, y = (i - x) / w, edge = x === 0 || y === 0 || x === w - 1 || y === 15;
+      if (edge) { assert.strictEqual(v, 3, 'border of arena ' + n + ' is stone'); return; }
+      if (v === 3) stone++; if (v === 1) oak++;
+    });
+    if (n !== 27) assert.ok(stone > 0 && oak > 0, 'arena ' + n + ' has both stone (' + stone + ') and oak (' + oak + ')');
+  }
 });

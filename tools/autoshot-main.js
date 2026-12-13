@@ -130,6 +130,23 @@ app.whenReady().then(async () => {
   await ex('__tanksDebug.togglePause()');
   await ex('__tanksDebug.advance(20)'); await shot('16-hud-admin');
 
+  // Blocks: oak breaks from a mine, stone never does.
+  await ex('__tanksDebug.startPractice(4)'); await wait(300); await ex('__tanksDebug.skipIntro()'); await wait(200);
+  await shot('19-mission4-ponds');
+  await ex('__tanksDebug.startPractice(9)'); await wait(300); await ex('__tanksDebug.skipIntro()'); await wait(200);
+  await ex('__tanksDebug.cheats().god = true');
+  await shot('20-oak-and-stone');
+  const pick = await ex('(function(){var s=__tanksDebug.sim(),o=null,st=null;for(var i=0;i<s.walls.length;i++){var x=i%s.w,y=(i-x)/s.w;if(x<2||y<2||x>s.w-3||y>s.h-3)continue;if(s.walls[i]===1&&!o)o={x:x,y:y};if(s.walls[i]===3&&!st)st={x:x,y:y};}return {o:o,st:st};})()');
+  check(!!(pick.o && pick.st), 'mission 9 has both oak and stone blocks');
+  const before = await ex('(function(){var s=__tanksDebug.sim();return s.walls.filter(function(v){return v===1}).length+","+s.walls.filter(function(v){return v===3}).length;})()');
+  await ex('(function(){var s=__tanksDebug.sim();s.freeze=0;s.tanks[0].x=1.5;s.tanks[0].y=1.5;s.mines.push({id:9990,owner:s.tanks[0].id,ownerTeam:"player",x:' + (pick.o.x + 0.5) + ',y:' + (pick.o.y + 0.5) + ',fuse:1,hot:false,beep:40,flash:0,dead:false});})()');
+  await ex(K(4)); await wait(200);
+  const after = await ex('(function(){var s=__tanksDebug.sim();return s.walls.filter(function(v){return v===1}).length+","+s.walls.filter(function(v){return v===3}).length;})()');
+  check(Number(before.split(',')[0]) > Number(after.split(',')[0]), 'a mine blast broke oak blocks in the real app: ' + before + ' to ' + after);
+  check(before.split(',')[1] === after.split(',')[1], 'stone count did not change');
+  await shot('21-after-blast');
+  await ex('__tanksDebug.cheats().god = false');
+
   // Real time lives check: each death must remove exactly one life (3, 2, 1, then game over).
   const killPlayer = () => ex('(function(){var s=__tanksDebug.sim();s.freeze=0;TK.sim.killTank(s,s.tanks[0],s.tanks[1].id);})()');
   const waitFor = async (code, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await ex(code)) return true; await wait(100); } return false; };

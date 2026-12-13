@@ -36,7 +36,7 @@
   function lerpAng(a, b, f) { var d = ((b - a) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI; return a + d * f; }
 
   Renderer.prototype.fx = function (events, state) {
-    var self = this;
+    var self = this, rebuild = false;
     events.forEach(function (e) {
       var x = e.x * T, y = e.y * T, i;
       if (e.type === 'explosion') {
@@ -44,6 +44,10 @@
         self.particles.push({ k: 'ring', x: x, y: y, age: 0, life: 26, r: CONFIG.mine.blastRadius * T });
         for (i = 0; i < 26; i++) self.puff(x, y, 'fire');
         for (i = 0; i < 14; i++) self.puff(x, y, 'smoke');
+      } else if (e.type === 'blockBreak') {
+        rebuild = true;
+        for (i = 0; i < 10; i++) self.puff(x, y, 'spark');
+        for (i = 0; i < 5; i++) self.puff(x, y, 'smoke');
       } else if (e.type === 'tankDestroyed') {
         self.shake = Math.max(self.shake, 6);
         self.particles.push({ k: 'ring', x: x, y: y, age: 0, life: 20, r: 1.3 * T });
@@ -56,6 +60,7 @@
         for (i = 0; i < 6; i++) self.puff(x, y, 'spark');
       }
     });
+    if (rebuild) this.arena = ART.renderArena(state, this.seed);
   };
 
   Renderer.prototype.puff = function (x, y, kind) {

@@ -61,13 +61,46 @@
 
   var arenaCache = {};
 
+  // The main structure is stone and never breaks: the biggest group of touching blocks in the
+  // arena (and any other group as big as it), plus any group of 10 or more. Every other group
+  // is oak, so a mine can clear it. An arena can list `soft` tiles (interior x,y pairs) that stay
+  // oak inside a stone group.
+  function markStone(walls, soft) {
+    var seen = {}, keep = {}, groups = [], biggest = 0;
+    (soft || []).forEach(function (p) { keep[(p[1] + 1) * GW + p[0] + 1] = 1; });
+    for (var i = 0; i < walls.length; i++) {
+      if (walls[i] !== 1 || seen[i]) continue;
+      var group = [i], qi = 0;
+      seen[i] = 1;
+      while (qi < group.length) {
+        var c = group[qi++], cx = c % GW, cy = (c - cx) / GW;
+        [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+          var nx = cx + d[0], ny = cy + d[1];
+          if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) return;
+          var ni = ny * GW + nx;
+          if (walls[ni] === 1 && !seen[ni]) { seen[ni] = 1; group.push(ni); }
+        });
+      }
+      groups.push(group);
+      if (group.length > biggest) biggest = group.length;
+    }
+    var stone = groups.map(function (g) { return g.length >= 3 && (g.length === biggest || g.length >= 10); });
+    // Every arena keeps some stone and some oak, so a mine can open it up but never empty it.
+    if (groups.length > 0 && stone.indexOf(true) < 0) stone = groups.map(function (g, k) { return k % 2 === 0; });
+    if (groups.length > 1 && stone.indexOf(false) < 0) stone = groups.map(function (g, k) { return k % 2 === 0 && g.length === biggest; });
+    if (groups.length > 1 && stone.indexOf(false) < 0) stone = groups.map(function (g, k) { return k % 2 === 0; });
+    groups.forEach(function (g, k) {
+      if (stone[k]) g.forEach(function (t) { if (!keep[t]) walls[t] = 3; });
+    });
+  }
+
   function parseArena(no) {
     if (arenaCache[no]) return arenaCache[no];
     var a = ARENAS[no];
     if (!a) throw new Error('No arena ' + no);
     var walls = new Array(GW * GH).fill(0), x, y;
-    for (x = 0; x < GW; x++) { walls[x] = 1; walls[(GH - 1) * GW + x] = 1; }
-    for (y = 0; y < GH; y++) { walls[y * GW] = 1; walls[y * GW + GW - 1] = 1; }
+    for (x = 0; x < GW; x++) { walls[x] = 3; walls[(GH - 1) * GW + x] = 3; }
+    for (y = 0; y < GH; y++) { walls[y * GW] = 3; walls[y * GW + GW - 1] = 3; }
     function put(list, v, what) {
       list.forEach(function (b) {
         if (b[0] < 0 || b[1] < 0 || b[0] >= IW || b[1] >= IH) throw new Error('Arena ' + no + ' ' + what + ' out of range: ' + b);
@@ -76,6 +109,7 @@
     }
     put(a.blocks, 1, 'block');
     put(a.holes || [], 2, 'hole');
+    markStone(walls, a.soft);
     var px = a.player[0], py = a.player[1], p2 = a.p2 || [px, py + 1];
     if (walls[(py + 1) * GW + px + 1] || walls[(p2[1] + 1) * GW + p2[0] + 1]) throw new Error('Arena ' + no + ' blocks a player start');
     // Tiles a tank can walk to from the player start (4 way flood fill, interior coordinates).
@@ -214,7 +248,7 @@
     var rows = [];
     for (var y = 0; y < mission.h; y++) {
       var s = '';
-      for (var x = 0; x < mission.w; x++) { var v = mission.walls[y * mission.w + x]; s += v === 1 ? '#' : v === 2 ? 'o' : '.'; }
+      for (var x = 0; x < mission.w; x++) { var v = mission.walls[y * mission.w + x]; s += v === 1 ? '+' : v === 3 ? '#' : v === 2 ? 'o' : '.'; }
       rows.push(s.split(''));
     }
     mission.players.forEach(function (p, i) { rows[Math.floor(p.y)][Math.floor(p.x)] = i === 0 ? 'P' : 'Q'; });

@@ -8,12 +8,13 @@
 
   var TAU = Math.PI * 2;
 
-  // Wall values: 0 floor, 1 wood block, 2 pit. Bullets are stopped by blocks only.
-  // Tanks are stopped by blocks and pits.
+  // Wall values: 0 floor, 1 oak block (a mine blast breaks it), 2 pit, 3 stone block (never breaks).
+  // Bullets are stopped by oak and stone blocks only. Tanks are stopped by all three.
   function wallAt(state, x, y) {
     var gx = Math.floor(x), gy = Math.floor(y);
     if (gx < 0 || gy < 0 || gx >= state.w || gy >= state.h) return true;
-    return state.walls[gy * state.w + gx] === 1;
+    var v = state.walls[gy * state.w + gx];
+    return v === 1 || v === 3;
   }
   function solidAt(state, x, y) {
     var gx = Math.floor(x), gy = Math.floor(y);
@@ -106,9 +107,9 @@
   }
 
   // Breadth first distance field from a tile. Cached per state tick.
-  var cacheOwner = null, cacheTick = -1, cacheFields = {};
+  var cacheOwner = null, cacheTick = -1, cacheRev = 0, cacheFields = {};
   function flowField(state, tx, ty) {
-    if (cacheOwner !== state || cacheTick !== state.tick) { cacheOwner = state; cacheTick = state.tick; cacheFields = {}; }
+    if (cacheOwner !== state || cacheTick !== state.tick || cacheRev !== state.wallRev) { cacheOwner = state; cacheTick = state.tick; cacheRev = state.wallRev; cacheFields = {}; }
     var gx = Math.floor(tx), gy = Math.floor(ty), key = gx + ',' + gy;
     if (cacheFields[key]) return cacheFields[key];
     var w = state.w, h = state.h, d = new Array(w * h).fill(-1);
