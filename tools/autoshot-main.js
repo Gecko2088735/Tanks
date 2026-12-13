@@ -35,10 +35,14 @@ app.whenReady().then(async () => {
   check((await ex('__tanksDebug.screen()')) === 'menu', 'opens on the main menu');
   await shot('01-menu');
 
+  const K = (n, o) => '__tanksDebug.advance(' + n + ', ' + JSON.stringify(Object.assign({ moveX: 0, moveY: 0, aimAngle: 0, fire: false, mine: false }, o || {})) + ')';
+  const killAllEnemies = '(function(){var s=__tanksDebug.sim();s.tanks.filter(function(t){return t.team==="enemy"}).forEach(function(t){TK.sim.killTank(s,t,s.tanks[0].id)});})()';
+
   await ex('__tanksDebug.openLevels()'); await wait(300);
-  check((await ex('document.querySelectorAll("#levelGrid .cell").length')) === 100, 'level select shows 100 missions');
+  check((await ex('document.querySelectorAll("#levelGrid .cell").length')) === 108, 'level select shows 108 missions');
   check((await ex('document.querySelectorAll("#levelGrid .cell.locked").length')) === 80, '80 missions are locked at the start');
-  await ex('document.querySelectorAll("#levelGrid .cell")[11].dispatchEvent(new MouseEvent("mouseenter"))');
+  check((await ex('document.querySelectorAll("#levelGrid .cell.reward").length')) === 8, '8 hard missions are starred');
+  await ex('document.querySelectorAll("#levelGrid .cell")[8].dispatchEvent(new MouseEvent("mouseenter"))');
   await shot('02-level-select');
 
   await ex('__tanksDebug.openOptions()'); await shot('03-options');
@@ -46,69 +50,105 @@ app.whenReady().then(async () => {
   await ex('__tanksDebug.startPractice(1)'); await wait(300);
   await shot('04-intro-mission-1');
   await ex('__tanksDebug.skipIntro()');
-  await ex('__tanksDebug.advance(75, {moveX:1,moveY:0,aimAngle:0,fire:false,mine:false})');
-  await ex('__tanksDebug.advance(1, {moveX:1,moveY:0,aimAngle:0,fire:true,mine:false})');
-  await ex('__tanksDebug.advance(10, {moveX:1,moveY:0,aimAngle:0,fire:false,mine:true})');
-  await ex('__tanksDebug.advance(24, {moveX:0,moveY:0,aimAngle:0.1,fire:false,mine:false})');
+  await ex(K(75, { moveX: 1 }));
+  await ex(K(1, { moveX: 1, fire: true }));
+  await ex(K(10, { moveX: 1, mine: true }));
+  await ex(K(24, { aimAngle: 0.1 }));
   await shot('05-mission-1');
 
-  await ex('__tanksDebug.goMenu(); __tanksDebug.startPractice(18)'); await wait(200);
+  // The pit mission and its intro card.
+  await ex('__tanksDebug.goMenu(); __tanksDebug.startPractice(7)'); await wait(300);
+  await shot('06-intro-rocket-duel');
   await ex('__tanksDebug.skipIntro()');
-  await ex('__tanksDebug.advance(100, {moveX:0.3,moveY:-1,aimAngle:0.1,fire:false,mine:false})');
-  await ex('__tanksDebug.advance(1, {moveX:0.3,moveY:-1,aimAngle:0.1,fire:true,mine:false})');
-  await ex('__tanksDebug.advance(30, {moveX:0.3,moveY:-1,aimAngle:0.1,fire:false,mine:false})');
-  await shot('06-mission-18');
+  const rocket = await ex('(function(){for(var i=0;i<600;i++){__tanksDebug.advance(1,{moveX:0,moveY:0.4,aimAngle:0,fire:false,mine:false});if(__tanksDebug.sim().bullets.some(function(b){return b.kind==="rocket"}))return true;}return false;})()');
+  check(rocket, 'teal tanks fire rockets in the real app');
+  await ex(K(3, { moveY: 0.4 }));
+  await shot('07-rocket-duel');
 
-  await ex('__tanksDebug.goMenu(); __tanksDebug.startPractice(40)'); await wait(200);
-  await ex('__tanksDebug.skipIntro()');
-  await ex('__tanksDebug.advance(120, {moveX:0,moveY:1,aimAngle:0,fire:false,mine:false})');
-  await shot('07-mission-40');
+  for (const [n, name] of [[25, 'maze-25'], [29, 'random-29'], [91, 'diamond-91'], [99, 'fortress-99'], [28, 'ghost-28']]) {
+    await ex('__tanksDebug.goMenu(); __tanksDebug.startPractice(' + n + ')'); await wait(200);
+    await ex('__tanksDebug.skipIntro()');
+    await ex(K(150, { moveY: -0.2 }));
+    await shot('08-' + name);
+  }
 
-  // Mine blast: lay a mine, walk away, wait for the fuse.
+  // Mines: 12 second fuse, shortened to 3 seconds when an enemy comes close.
   await ex('__tanksDebug.goMenu(); __tanksDebug.startPractice(2)'); await wait(200);
   await ex('__tanksDebug.skipIntro()');
-  await ex('__tanksDebug.advance(75, {moveX:0,moveY:0,aimAngle:0,fire:false,mine:false})');
-  await ex('__tanksDebug.advance(1, {moveX:0,moveY:0,aimAngle:0,fire:false,mine:true})');
-  await ex('__tanksDebug.advance(8, {moveX:0,moveY:1,aimAngle:0,fire:false,mine:false})');
-  await ex('__tanksDebug.advance(1, {moveX:0,moveY:0,aimAngle:0,fire:false,mine:true})');
-  await ex('__tanksDebug.advance(70, {moveX:0.2,moveY:1,aimAngle:0,fire:false,mine:false})');
-  await shot('12-two-mines');
-  const boomed = await ex('(function(){for(var i=0;i<420;i++){__tanksDebug.advance(1,{moveX:0,moveY:0,aimAngle:0,fire:false,mine:false});if(__tanksDebug.sim().events.some(function(e){return e.type==="explosion"}))return true;}return false;})()');
+  await ex(K(75));
+  await ex('__tanksDebug.cheats().god = true');
+  await ex(K(1, { mine: true }));
+  await ex(K(22, { moveY: 1 }));
+  await ex(K(1, { mine: true }));
+  await ex(K(40, { moveX: 0.2, moveY: 1 }));
+  await shot('09-two-mines');
+  const mineFuse = await ex('__tanksDebug.sim().mines.map(function(m){return m.fuse})');
+  check(mineFuse.length === 2 && mineFuse.every((f) => f > 560 && f <= 720), 'fresh mines start on the 12 second timer ' + JSON.stringify(mineFuse));
+  const boomed = await ex('(function(){for(var i=0;i<900;i++){__tanksDebug.advance(1,{moveX:0,moveY:0,aimAngle:0,fire:false,mine:false});if(__tanksDebug.sim().events.some(function(e){return e.type==="explosion"}))return true;}return false;})()');
   check(boomed, 'a mine blasts after its fuse in the real app');
   await ex('__tanksDebug.advance(6)');
-  await shot('13-explosion');
+  await shot('10-explosion');
+  await ex('__tanksDebug.cheats().god = false');
 
-  // Rockets.
-  await ex('__tanksDebug.goMenu(); __tanksDebug.startPractice(7)'); await wait(200);
-  await ex('__tanksDebug.skipIntro()');
-  const rocket = await ex('(function(){for(var i=0;i<500;i++){__tanksDebug.advance(1,{moveX:0,moveY:0.4,aimAngle:0,fire:false,mine:false});if(__tanksDebug.sim().bullets.some(function(b){return b.kind==="rocket"}))return true;}return false;})()');
-  check(rocket, 'teal tanks fire rockets in the real app');
-  await ex('__tanksDebug.advance(3,{moveX:0,moveY:0.4,aimAngle:0,fire:false,mine:false})');
-  await shot('14-rocket');
-
-  // HUD with a medal: pretend a long run.
-  await ex('__tanksDebug.goMenu(); __tanksDebug.startPractice(18)'); await wait(200);
-  await ex('__tanksDebug.skipIntro(); __tanksDebug.run().tanksDestroyed = 45;');
-  await ex('__tanksDebug.advance(30)'); await wait(700);
-  await shot('15-hud-silver');
-  await ex('__tanksDebug.togglePause()'); await shot('08-pause');
-  await ex('__tanksDebug.togglePause()');
-
-  await ex('__tanksDebug.bannerTest(3)'); await wait(700); await shot('09-medal-banner');
-
-  // Finish a mission to see the clear screen.
-  await ex('(function(){var s=__tanksDebug.sim();s.tanks.filter(function(t){return t.team==="enemy"}).forEach(function(t){TK.sim.killTank(s,t,s.tanks[0].id)});})()');
+  // Extra life: clear the hard mission 9 from 2 lives and watch the counter go to 3.
+  await ex('__tanksDebug.goMenu(); __tanksDebug.startPractice(9)'); await wait(300);
+  await shot('11-intro-reward-mission');
+  await ex('__tanksDebug.skipIntro(); __tanksDebug.run().lives = 2;');
+  await ex('__tanksDebug.advance(80)');
+  await ex(killAllEnemies);
   await ex('__tanksDebug.advance(120)');
   check((await ex('__tanksDebug.screen()')) === 'clear', 'clearing every enemy shows the mission clear screen');
-  await shot('10-mission-clear');
+  check((await ex('__tanksDebug.run().lives')) === 3, 'the extra life really arrives: 2 lives became 3');
+  await wait(700);
+  await shot('12-extra-life');
 
-  // Game over screen: lose the last life.
-  await ex('__tanksDebug.goMenu(); __tanksDebug.startPractice(3)'); await wait(200);
-  await ex('__tanksDebug.skipIntro(); __tanksDebug.run().lives = 1;');
+  // Pause, PIN prompt (masked), admin panel from the pause screen.
+  await ex('__tanksDebug.goMenu(); __tanksDebug.startPractice(18)'); await wait(200);
+  await ex('__tanksDebug.skipIntro()');
+  await ex('__tanksDebug.advance(30)');
+  await ex('__tanksDebug.togglePause()'); await shot('13-pause');
+  await ex('__tanksDebug.openAdmin("pause")'); await wait(150);
+  await ex('document.getElementById("pinInput").value = "swiftnessez"');
+  check((await ex('document.getElementById("pinInput").type')) === 'password', 'the code field is masked');
+  await shot('14-pin-masked');
+  await ex('__tanksDebug.tryPin("nope")'); await wait(100);
+  check((await ex('__tanksDebug.screen()')) === 'pin', 'a wrong code keeps the admin panel shut');
+  check(!(await ex('__tanksDebug.adminOK()')), 'admin stays locked after a wrong code');
+  await ex('__tanksDebug.tryPin("swiftnessez")'); await wait(200);
+  check((await ex('__tanksDebug.screen()')) === 'admin', 'the right code opens the admin panel');
+  await shot('15-admin-pause');
+  await ex('document.getElementById("a-god").click(); document.getElementById("a-life-plus").click();'); await wait(100);
+  check((await ex('__tanksDebug.cheats().god')) === true, 'god mode switches on');
+  await ex('document.getElementById("a-spawn").click()');
+  check((await ex('__tanksDebug.sim().tanks.some(function(t){return t.spawnIdx>=900})')), 'admin can spawn an enemy');
+  await ex('document.getElementById("a-god").click()');
+  await ex('document.getElementById("b-admin-back").click()'); await wait(100);
+  check((await ex('__tanksDebug.screen()')) === 'pause', 'back returns to the pause screen');
+  await ex('__tanksDebug.togglePause()');
+  await ex('__tanksDebug.advance(20)'); await shot('16-hud-admin');
+
+  // Quitting resets the campaign: a new one always starts at mission 1.
+  await ex('__tanksDebug.goMenu()'); await wait(200);
+  await ex('__tanksDebug.startCampaign()'); await wait(200);
+  check((await ex('__tanksDebug.run().missionNo')) === 1, 'the campaign starts at mission 1');
+  await ex('__tanksDebug.run().missionNo = 6; __tanksDebug.goMenu(); __tanksDebug.startCampaign()'); await wait(200);
+  check((await ex('__tanksDebug.run().missionNo')) === 1, 'after quitting to the menu the campaign starts over at mission 1');
+  check((await ex('__tanksDebug.run().lives')) === 3, 'a new campaign starts with 3 lives');
+  check((await ex('document.getElementById("b-new") === null')), 'there is no Continue or New Campaign button on the menu');
+  await ex('__tanksDebug.goMenu()'); await wait(300);
+  await ex('__tanksDebug.openAdmin("menu")'); await wait(200);
+  await shot('17-admin-menu');
+  await ex('document.getElementById("b-admin-back").click()'); await wait(200);
+  check((await ex('__tanksDebug.screen()')) === 'menu', 'back returns to the menu');
+  await shot('01b-menu');
+
+  // Game over screen with the medal count: pretend a long run.
+  await ex('__tanksDebug.startPractice(3)'); await wait(200);
+  await ex('__tanksDebug.skipIntro(); __tanksDebug.run().lives = 1; __tanksDebug.run().tanksDestroyed = 95; __tanksDebug.run().medal = 2;');
   await ex('(function(){var s=__tanksDebug.sim();TK.sim.killTank(s,s.tanks[0],s.tanks[1].id);})()');
   await ex('__tanksDebug.advance(220)');
   check((await ex('__tanksDebug.screen()')) === 'over', 'losing the last life shows game over');
-  await shot('11-game-over');
+  await shot('18-game-over-medals');
 
   await ex('__tanksDebug.goMenu()'); await wait(300);
   check((await ex('__tanksDebug.screen()')) === 'menu', 'quit to menu works');

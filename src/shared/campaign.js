@@ -24,11 +24,21 @@
       lives: CONFIG.lives.start,
       tanksDestroyed: 0,
       missionsCleared: 0,
+      rewarded: [],                              // reward missions already paid out this run
       killedSpawns: [],                          // enemies of the current mission already destroyed
       medal: 0,
       gameOver: false,
       completed: false
     };
+  }
+
+  function isRewardMission(n) { return CONFIG.lives.rewardMissions.indexOf(n) >= 0; }
+
+  // The next reward mission at or after n that this run has not been paid for yet, or 0.
+  function nextReward(run) {
+    var list = CONFIG.lives.rewardMissions;
+    for (var i = 0; i < list.length; i++) if (list[i] >= run.missionNo && run.rewarded.indexOf(list[i]) < 0) return list[i];
+    return 0;
   }
 
   function missionOf(run) { return LEVELS.getMission(run.missionNo, run.seed); }
@@ -46,7 +56,7 @@
   function finishAttempt(run, sim) {
     var out = {
       result: sim.result, missionNo: run.missionNo, kills: sim.kills,
-      extraLife: false, medalBefore: run.medal, medalAfter: run.medal,
+      extraLife: false, livesBefore: run.lives, medalBefore: run.medal, medalAfter: run.medal,
       gameOver: false, completed: false
     };
     run.tanksDestroyed += sim.kills;
@@ -58,18 +68,21 @@
     if (sim.result === 'cleared') {
       run.missionsCleared++;
       run.killedSpawns = [];
-      if (run.missionsCleared % CONFIG.lives.extraEvery === 0) { run.lives++; out.extraLife = true; }
+      // Extra lives are a reward for the hard missions in CONFIG.lives.rewardMissions.
+      if (isRewardMission(run.missionNo) && run.rewarded.indexOf(run.missionNo) < 0) {
+        run.rewarded.push(run.missionNo); run.lives++; out.extraLife = true;
+      }
       if (run.missionNo >= CONFIG.missions.total) { run.completed = true; out.completed = true; }
       else run.missionNo++;
     } else {
       run.lives--;
       if (run.lives <= 0) { run.lives = 0; run.gameOver = true; out.gameOver = true; }
     }
-    out.lives = run.lives;
+    out.lives = run.lives; out.livesAfter = run.lives;
     out.tanksDestroyed = run.tanksDestroyed;
     return out;
   }
 
-  var api = { medalFor: medalFor, newRun: newRun, missionOf: missionOf, startMissionState: startMissionState, finishAttempt: finishAttempt };
+  var api = { isRewardMission: isRewardMission, nextReward: nextReward, medalFor: medalFor, newRun: newRun, missionOf: missionOf, startMissionState: startMissionState, finishAttempt: finishAttempt };
   if (isNode) module.exports = api; else TK.campaign = api;
 })();

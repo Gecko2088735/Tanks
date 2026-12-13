@@ -27,28 +27,32 @@
     whiteInvisibleAfter: 240,  // ticks after the freeze ends
 
     mine: {
-      fuseSeconds: 5,
+      fuseSeconds: 12,          // longest a mine can tick before it goes off
+      proximitySeconds: 3,      // when an enemy comes close the mine goes off in this long instead
+      proximityRadius: 2.5,     // tiles. Only the other team sets this off. It can shorten the fuse, never lengthen it.
       blastRadius: 2.0,        // tiles
       triggerRadius: 0.3,      // a bullet this close to a mine sets it off
       blastTicks: 36           // how long the blast effect stays in the state
     },
 
-    lives: { start: 3, extraEvery: 5 },
+    // Extra lives are a reward for beating the hard missions listed here (uneven on purpose).
+    lives: { start: 3, rewardMissions: [9, 19, 28, 36, 51, 66, 82, 99] },
 
     medals: [
-      { id: 'bronze', name: 'Bronze', tanks: 20, color: '#c8814a' },
-      { id: 'silver', name: 'Silver', tanks: 40, color: '#c9ced6' },
-      { id: 'gold', name: 'Gold', tanks: 84, color: '#f2c230' },
-      { id: 'platinum', name: 'Platinum', tanks: 160, color: '#9fe3f2' }
+      { id: 'bronze', name: 'Bronze', tanks: 40, color: '#c8814a' },
+      { id: 'silver', name: 'Silver', tanks: 90, color: '#c9ced6' },
+      { id: 'gold', name: 'Gold', tanks: 160, color: '#f2c230' },
+      { id: 'platinum', name: 'Platinum', tanks: 300, color: '#9fe3f2' }
     ],
 
     missions: {
-      total: 100,
-      openAtStart: 20,
+      total: 108,
+      actOne: 28,              // the hand built opening campaign; clearing the last one earns Gold
+      openAtStart: 28,         // missions open in Level Select before the first act is beaten
       // [first mission, enemy count] for normal (random) missions
-      countBreakpoints: [[21, 4], [34, 5], [61, 6], [81, 7], [91, 8]],
-      // Missions used as random arenas are the earlier ones except these:
-      randomArenaExclude: [1, 4, 5, 20],
+      countBreakpoints: [[29, 5], [42, 6], [69, 7], [89, 8], [99, 9]],
+      // Arenas that random missions never use (the tiny and wide open ones):
+      randomArenaExclude: [1, 2, 3, 4, 27],
       randomMinSpawnDistance: 7
     },
 
@@ -80,37 +84,37 @@
         smarts: 'Low', colors: { body: '#8d949b', dark: '#575d63', light: '#bcc3c9', turret: '#a3abb2' }
       },
       teal: {
-        name: 'Teal', first: 5, speed: SPEED.low, maxBullets: 1, bounces: 0, maxMines: 0,
+        name: 'Teal', first: 6, speed: SPEED.low, maxBullets: 1, bounces: 0, maxMines: 0,
         shot: 'rocket', bulletSpeed: 11, cooldownTicks: 100, turretTurn: 4.5, bodyTurn: 4,
         smarts: 'Normal-High', colors: { body: '#23a99c', dark: '#12665e', light: '#6fd9cd', turret: '#35c1b3' }
       },
       yellow: {
-        name: 'Yellow', first: 8, speed: SPEED.high, maxBullets: 1, bounces: 1, maxMines: 4,
+        name: 'Yellow', first: 10, speed: SPEED.high, maxBullets: 1, bounces: 1, maxMines: 4,
         shot: 'bullet', bulletSpeed: 6.2, cooldownTicks: 110, turretTurn: 3, bodyTurn: 8,
         smarts: 'Extremely low', colors: { body: '#e4be22', dark: '#8f7410', light: '#f8e27a', turret: '#f1d04a' }
       },
       red: {
-        name: 'Red', first: 10, speed: SPEED.normal, maxBullets: 3, bounces: 1, maxMines: 0,
+        name: 'Red', first: 13, speed: SPEED.normal, maxBullets: 3, bounces: 1, maxMines: 0,
         shot: 'bullet', bulletSpeed: 6.5, cooldownTicks: 28, turretTurn: 5, bodyTurn: 6,
         smarts: 'Normal', colors: { body: '#cf3a30', dark: '#7e1a14', light: '#f08a82', turret: '#e24d42' }
       },
       green: {
-        name: 'Green', first: 12, speed: SPEED.immobile, maxBullets: 2, bounces: 2, maxMines: 0,
+        name: 'Green', first: 16, speed: SPEED.immobile, maxBullets: 2, bounces: 2, maxMines: 0,
         shot: 'rocket', bulletSpeed: 8.5, cooldownTicks: 55, turretTurn: 6.5, bodyTurn: 3,
         smarts: 'Extremely high', colors: { body: '#38983f', dark: '#1d5a22', light: '#7fd286', turret: '#4bb352' }
       },
       purple: {
-        name: 'Purple', first: 15, speed: SPEED.high, maxBullets: 5, bounces: 1, maxMines: 2,
+        name: 'Purple', first: 20, speed: SPEED.high, maxBullets: 5, bounces: 1, maxMines: 2,
         shot: 'bullet', bulletSpeed: 6.8, cooldownTicks: 22, turretTurn: 6, bodyTurn: 8,
         smarts: 'High', colors: { body: '#8445c0', dark: '#4a2272', light: '#c192ee', turret: '#9a5ad6' }
       },
       white: {
-        name: 'White', first: 20, speed: SPEED.normal, maxBullets: 5, bounces: 1, maxMines: 2,
+        name: 'White', first: 27, speed: SPEED.normal, maxBullets: 5, bounces: 1, maxMines: 2,
         shot: 'bullet', bulletSpeed: 6.5, cooldownTicks: 26, turretTurn: 4.5, bodyTurn: 6,
         smarts: 'Normal-Low', colors: { body: '#eeeeee', dark: '#9a9a9a', light: '#ffffff', turret: '#dcdcdc' }
       },
       black: {
-        name: 'Black', first: 50, speed: SPEED.extreme, maxBullets: 2, bounces: 0, maxMines: 2,
+        name: 'Black', first: 51, speed: SPEED.extreme, maxBullets: 2, bounces: 0, maxMines: 2,
         shot: 'rocket', bulletSpeed: 12, cooldownTicks: 45, turretTurn: 8, bodyTurn: 10,
         smarts: 'Extremely high', colors: { body: '#2b2b32', dark: '#101014', light: '#5b5b66', turret: '#3a3a44' }
       }

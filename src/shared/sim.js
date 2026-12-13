@@ -35,6 +35,7 @@
       rng: opts.rngSeed != null ? (opts.rngSeed >>> 0) : R.hash(opts.seed || 1, mission.n * 7 + 13),
       nextId: 1, freeze: opts.freeze == null ? CONFIG.freezeTicks : opts.freeze,
       tanks: [], bullets: [], mines: [], blasts: [], wrecks: [], events: [],
+      cheats: { god: false, freezeAI: false, rapid: false, speed: 1 },
       kills: 0, killsBySlot: [0, 0], killedSpawns: [],
       enemyTotal: mission.enemyCount, status: 'playing', endTimer: 0, done: false, result: null,
       slots: slots.slice()
@@ -104,8 +105,9 @@
 
   function tryFire(state, t, angle) {
     var cfg = cfgOf(t);
-    if (t.fireCd > 0) return false;
-    if (countBullets(state, t.id) >= cfg.maxBullets) return false;
+    var rapid = t.team === 'player' && state.cheats && state.cheats.rapid;
+    if (t.fireCd > 0 && !rapid) return false;
+    if (countBullets(state, t.id) >= cfg.maxBullets && !rapid) return false;
     var kind = cfg.shot || 'bullet';
     var sx = t.x + Math.cos(angle) * 0.55, sy = t.y + Math.sin(angle) * 0.55;
     if (G.wallAt(state, sx, sy)) { sx = t.x; sy = t.y; }
@@ -121,10 +123,11 @@
 
   function tryMine(state, t) {
     var cfg = cfgOf(t);
-    if (t.mineCd > 0 || cfg.maxMines <= 0) return false;
-    if (countMines(state, t.id) >= cfg.maxMines) return false;
+    var rapid = t.team === 'player' && state.cheats && state.cheats.rapid;
+    if ((t.mineCd > 0 || countMines(state, t.id) >= cfg.maxMines) && !rapid) return false;
+    if (cfg.maxMines <= 0) return false;
     var fuse = Math.round(CONFIG.mine.fuseSeconds * CONFIG.tickRate);
-    state.mines.push({ id: newId(state), owner: t.id, x: t.x, y: t.y, fuse: fuse, beep: 40, flash: 0, dead: false });
+    state.mines.push({ id: newId(state), owner: t.id, ownerTeam: t.team, x: t.x, y: t.y, fuse: fuse, hot: false, beep: 40, flash: 0, dead: false });
     t.mineCd = cfg.mineCooldownTicks || 20;
     state.events.push({ type: 'mineLaid', x: t.x, y: t.y });
     return true;
@@ -132,6 +135,7 @@
 
   function killTank(state, t, killerId) {
     if (!t.alive) return;
+    if (t.team === 'player' && state.cheats && state.cheats.god) return;
     t.alive = false;
     state.wrecks.push({ x: t.x, y: t.y, type: t.type, slot: t.slot });
     state.events.push({ type: 'tankDestroyed', id: t.id, tankType: t.type, team: t.team, slot: t.slot, x: t.x, y: t.y });
@@ -179,7 +183,7 @@
     if (len > 1) { mx /= len; my /= len; len = 1; }
     var ox = t.x, oy = t.y;
     if (cfg.speed > 0 && len > 0.001) {
-      var sp = cfg.speed / CONFIG.tickRate;
+      var sp = cfg.speed / CONFIG.tickRate * (t.team === 'player' && state.cheats ? state.cheats.speed || 1 : 1);
       var moved = moveTank(state, t, mx * sp, my * sp);
       t.treadDist += moved;
       t.body = G.turnToward(t.body, Math.atan2(my, mx), cfg.bodyTurn / CONFIG.tickRate);
@@ -255,6 +259,16 @@
     for (var i = 0; i < state.mines.length; i++) {
       var m = state.mines[i];
       if (m.dead) continue;
+      // A tank from the other team that comes close makes the mine count down from 3 seconds.
+      // If the 12 second timer is already shorter than that, it keeps its own shorter time.
+      var hotTicks = Math.round(CONFIG.mine.proximitySeconds * CONFIG.tickRate);
+      if (m.fuse > hotTicks) {
+        var team = m.ownerTeam || (tankById(state, m.owner) || {}).team;
+        for (var q = 0; q < state.tanks.length; q++) {
+          var o = state.tanks[q];
+          if (o.alive && o.team !== team && G.dist(o.x, o.y, m.x, m.y) <= CONFIG.mine.proximityRadius) { m.fuse = hotTicks; m.hot = true; break; }
+        }
+      }
       m.fuse--;
       if (m.flash > 0) m.flash--;
       m.beep--;
@@ -306,7 +320,7 @@
         applyTank(state, t, commands[t.slot] || IDLE);
       } else {
         t.invisible = t.type === 'white' && state.clock > CONFIG.whiteInvisibleAfter;
-        var cmd = AI.think(state, t);
+        var cmd = state.cheats && state.cheats.freezeAI ? IDLE : AI.think(state, t);
         applyTank(state, t, cmd);
         if (t.invisible && Math.hypot(t.vx, t.vy) > 0.3 && (state.clock + t.id * 7) % 48 === 0) {
           state.events.push({ type: 'whiteHum', x: t.x, y: t.y });
@@ -320,13 +334,26 @@
     return state;
   }
 
+  /* ---------- admin helpers (used by the admin panel) ---------- */
+  function adminSpawn(state, type, x, y) {
+    var spawnIdx = 900 + state.tanks.length;
+    var t = makeTank(state, { team: 'enemy', type: type, spawnIdx: spawnIdx, x: x, y: y, body: 0, turret: 0 });
+    AI.initTank(state, t);
+    state.enemyTotal++;
+    return t;
+  }
+  function adminKillAll(state) {
+    var p = state.tanks.filter(function (t) { return t.team === 'player' && t.alive; })[0];
+    state.tanks.forEach(function (t) { if (t.team === 'enemy' && t.alive) killTank(state, t, p ? p.id : null); });
+  }
+
   function cloneState(state) { return JSON.parse(JSON.stringify(state)); }
 
   var api = {
     createState: createState, step: step, cloneState: cloneState, IDLE: IDLE, makeTank: makeTank,
     tankById: tankById, playersAlive: playersAlive, enemiesAlive: enemiesAlive,
     countBullets: countBullets, countMines: countMines, tryFire: tryFire, tryMine: tryMine,
-    killTank: killTank, detonate: detonate
+    killTank: killTank, detonate: detonate, adminSpawn: adminSpawn, adminKillAll: adminKillAll
   };
   if (isNode) module.exports = api; else TK.sim = api;
 })();

@@ -137,23 +137,66 @@ test('player mine cap is 2', () => {
   assert.strictEqual(st.mines.length, 2);
 });
 
-test('mine fuse is about 5 seconds and the blast radius kills tanks in range, including the player', () => {
+test('a mine goes off after 12 seconds, and the blast radius kills tanks in range, including the player', () => {
   const st = arena(open(20, 9));
   st.tanks[0].x = 5; st.tanks[0].y = 4.5;
-  const near = addEnemy(st, 'brown', 6.5, 4.5);        // 1.5 tiles away: inside radius 2
-  const far = addEnemy(st, 'brown', 9, 4.5);           // 4 tiles away: outside
-  near.ai.fireWait = 1e9; far.ai.fireWait = 1e9;
+  addEnemy(st, 'brown', 18, 4.5).ai.fireWait = 1e9; // keeps the mission running
   SIM.step(st, { 0: { moveX: 0, moveY: 0, aimAngle: 0, fire: false, mine: true } });
   assert.strictEqual(st.mines.length, 1);
+  assert.strictEqual(CONFIG.mine.fuseSeconds, 12);
   let boomTick = -1;
-  for (let i = 0; i < 400 && boomTick < 0; i++) {
+  for (let i = 0; i < 800 && boomTick < 0; i++) {
     SIM.step(st, {});
     if (st.events.some((e) => e.type === 'explosion')) boomTick = i + 1;
   }
-  assert.ok(boomTick >= 295 && boomTick <= 305, 'fuse ticks ' + boomTick);
+  assert.ok(boomTick >= 715 && boomTick <= 725, 'fuse ticks ' + boomTick);
   assert.strictEqual(st.tanks[0].alive, false, 'player dies in own mine blast');
-  assert.strictEqual(near.alive, false);
-  assert.strictEqual(far.alive, true);
+});
+
+test('an enemy coming close drops the fuse to 3 seconds', () => {
+  const st = arena(open(24, 9));
+  st.tanks[0].x = 5; st.tanks[0].y = 4.5;
+  const foe = addEnemy(st, 'brown', 18, 4.5);
+  foe.ai.fireWait = 1e9;
+  SIM.step(st, { 0: { moveX: 0, moveY: 0, aimAngle: 0, fire: false, mine: true } });
+  st.tanks[0].x = 12; // step off the mine, well away from the enemy
+  const m = st.mines[0];
+  run(st, 120, NOP);
+  assert.ok(m.fuse > 560, 'still on the long timer, fuse ' + m.fuse);
+  assert.strictEqual(m.hot, false);
+  foe.x = 6.5; foe.y = 4.5; // 1.5 tiles from the mine
+  SIM.step(st, {});
+  assert.strictEqual(m.hot, true);
+  assert.ok(m.fuse <= 180 && m.fuse >= 175, 'fuse is now about 3 seconds: ' + m.fuse);
+  let boom = -1;
+  for (let i = 0; i < 400 && boom < 0; i++) { SIM.step(st, {}); if (st.events.some((e) => e.type === 'explosion')) boom = i + 1; }
+  assert.ok(boom >= 170 && boom <= 182, 'goes off about 3 seconds later: ' + boom);
+  assert.strictEqual(foe.alive, false);
+});
+
+test('a short timer is never lengthened by an enemy coming close', () => {
+  const st = arena(open(24, 9));
+  st.tanks[0].x = 12; st.tanks[0].y = 4.5;
+  const foe = addEnemy(st, 'brown', 18, 4.5);
+  foe.ai.fireWait = 1e9;
+  st.mines.push({ id: 800, owner: st.tanks[0].id, ownerTeam: 'player', x: 6, y: 4.5, fuse: 100, hot: false, beep: 40, flash: 0, dead: false });
+  foe.x = 7.5; foe.y = 4.5;
+  SIM.step(st, {});
+  assert.strictEqual(st.mines[0].fuse, 99, 'kept counting from 100');
+  assert.strictEqual(st.mines[0].hot, false, 'it was not made longer or reset');
+  let boom = -1;
+  for (let i = 0; i < 200 && boom < 0; i++) { SIM.step(st, {}); if (st.events.some((e) => e.type === 'explosion')) boom = i + 1; }
+  assert.ok(boom >= 97 && boom <= 100, 'went off on the original timer: ' + boom);
+});
+
+test('only the other team sets off the short fuse', () => {
+  const st = arena(open(24, 9));
+  st.tanks[0].x = 5; st.tanks[0].y = 4.5;
+  addEnemy(st, 'brown', 20, 4.5).ai.fireWait = 1e9;
+  SIM.step(st, { 0: { moveX: 0, moveY: 0, aimAngle: 0, fire: false, mine: true } });
+  run(st, 60, NOP); // the owner is standing right on its own mine
+  assert.strictEqual(st.mines[0].hot, false);
+  assert.ok(st.mines[0].fuse > 600);
 });
 
 test('mines chain: a blast sets off a nearby mine', () => {
@@ -233,7 +276,7 @@ test('state is a plain serializable object', () => {
 
 test('white tanks become invisible shortly after the mission starts', () => {
   const L = require('../src/shared/levels');
-  const st = SIM.createState(L.getMission(20, 1), { freeze: 0 });
+  const st = SIM.createState(L.getMission(27, 1), { freeze: 0 });
   run(st, 10, NOP);
   assert.ok(st.tanks.filter((t) => t.type === 'white').every((t) => !t.invisible));
   run(st, CONFIG.whiteInvisibleAfter + 10, NOP);
@@ -241,9 +284,9 @@ test('white tanks become invisible shortly after the mission starts', () => {
   if (whites.length) assert.ok(whites.every((t) => t.invisible));
 });
 
-test('mission 20 has no walls apart from the border', () => {
+test('mission 27 has no walls apart from the border', () => {
   const L = require('../src/shared/levels');
-  const m = L.getMission(20, 1);
+  const m = L.getMission(27, 1);
   for (let y = 1; y < m.h - 1; y++) for (let x = 1; x < m.w - 1; x++) assert.strictEqual(m.walls[y * m.w + x], 0);
 });
 
@@ -256,11 +299,11 @@ test('the shot search finds a ricochet path around a wall', () => {
   assert.ok(sh);
 });
 
-test('all 100 missions run for 40 seconds with an idle player and a bot player, with no errors or bad numbers', () => {
+test('all 108 missions run for 40 seconds with an idle player and a bot player, with no errors or bad numbers', () => {
   const L = require('../src/shared/levels');
   const { botCommand } = require('./helpers/bot');
   let worst = 0;
-  for (let n = 1; n <= 100; n++) {
+  for (let n = 1; n <= 108; n++) {
     for (const useBot of [false, true]) {
       const st = SIM.createState(L.getMission(n, 31 + n), { freeze: 0 });
       const mem = {};
@@ -281,7 +324,7 @@ test('all 100 missions run for 40 seconds with an idle player and a bot player, 
 test('enemy AI behaviors are distinct: mobile types move, immobile types stay put', () => {
   const L = require('../src/shared/levels');
   const moved = {};
-  [7, 10, 12, 15, 20, 50].forEach((n) => {
+  [7, 10, 13, 20, 27, 51].forEach((n) => {
     const st = SIM.createState(L.getMission(n, 1), { freeze: 0 });
     st.tanks[0].x = 2.5; st.tanks[0].y = 7.5;
     const start = {};

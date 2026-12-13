@@ -2,7 +2,7 @@
    The simulation itself lives in src/shared and knows nothing about this file. */
 (function () {
   'use strict';
-  var TK = window.TK, CONFIG = TK.config, LEVELS = TK.levels, SIM = TK.sim, CAMP = TK.campaign, SAVE = TK.save, ART = TK.art, AUD = TK.audio;
+  var TK = window.TK, CONFIG = TK.config, LEVELS = TK.levels, SIM = TK.sim, CAMP = TK.campaign, SAVE = TK.save, ART = TK.art, AUD = TK.audio, GEOM = TK.geom;
   var W = TK.Renderer.W, H = TK.Renderer.H, T = CONFIG.tilePx, HUD = CONFIG.hudPx;
   var api = window.tanksAPI || { loadSave: function () { return null; }, writeSave: function () {}, setFullscreen: function () {}, quit: function () { window.close(); } };
   function $(id) { return document.getElementById(id); }
@@ -11,10 +11,14 @@
   var stage = $('stage'), canvas = $('game');
   var renderer = new TK.Renderer(canvas);
 
-  var screen = 'menu';         // menu, levels, options, confirm, intro, play, pause, clear, over
+  var screen = 'menu';         // menu, levels, options, intro, play, pause, clear, over, pin, admin
   var run = null, sim = null, menuSim = null;
-  var paused = false, shownMedal = 0, introTimer = null, failTimer = null;
-  var applied = false, hudMission = 1;
+  var paused = false, introTimer = null, failTimer = null;
+  var applied = false, hudMission = 1, hudLabel = 'Mission 1';
+  var adminFrom = 'menu', adminOK = false, debugOverlay = false, lifeFlash = 0, lastMouseTile = null;
+  var cheats = { god: false, freezeAI: false, rapid: false, speed: 1 };
+  var ADMIN_HASH = 0x12ee17a4;
+  function pinHash(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h ^ (h >>> 15)) >>> 0; }
   var scale = 1, acc = 0, lastT = performance.now(), fps = 60, layerCheck = 0;
 
   /* ---------- helpers ---------- */
@@ -22,11 +26,11 @@
   function copy(o) { return JSON.parse(JSON.stringify(o)); }
   function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(function () { t.classList.remove('show'); }, 1400); }
   function show(name) {
-    ['menu', 'levels', 'options', 'confirm', 'intro', 'pause', 'clear', 'over'].forEach(function (s) { $('s-' + s).classList.toggle('show', s === name); });
+    ['menu', 'levels', 'options', 'intro', 'pause', 'clear', 'over', 'pin', 'admin'].forEach(function (s) { $('s-' + s).classList.toggle('show', s === name); });
     screen = name || 'play';
     document.body.classList.toggle('playing', screen === 'play');
-    var first = document.querySelector('#s-' + name + ' .btn, #s-' + name + ' .cell:not(.locked)');
-    if (first && name && name !== 'intro') first.focus({ preventScroll: true });
+    var first = name === 'pin' ? $('pinInput') : document.querySelector('#s-' + name + ' .btn:not(.ghost), #s-' + name + ' .cell:not(.locked)');
+    if (first && name && name !== 'intro' && name !== 'admin') first.focus({ preventScroll: true });
   }
   function medalCanvas(tier, size) {
     var c = document.createElement('canvas'); c.width = size; c.height = size; c.style.width = size + 'px'; c.style.height = size + 'px';
@@ -47,7 +51,7 @@
   window.addEventListener('resize', fit); fit();
 
   var keys = {}, mouse = { x: W / 2, y: H / 2 }, fireHeld = false, fireLatch = false, mineLatch = false;
-  function setMouse(e) { var r = stage.getBoundingClientRect(); mouse.x = (e.clientX - r.left) * W / r.width; mouse.y = (e.clientY - r.top) * H / r.height; }
+  function setMouse(e) { var r = stage.getBoundingClientRect(); mouse.x = (e.clientX - r.left) * W / r.width; mouse.y = (e.clientY - r.top) * H / r.height; if (screen === 'play') lastMouseTile = { x: mouse.x / T, y: (mouse.y - HUD) / T }; }
   window.addEventListener('mousemove', setMouse);
   window.addEventListener('mousedown', function (e) {
     AUD.resume(); setMouse(e);
@@ -59,13 +63,19 @@
 
   window.addEventListener('keydown', function (e) {
     AUD.resume();
+    var typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') && e.target.type !== 'checkbox';
+    if (screen === 'pin') {
+      if (e.code === 'Enter') submitPin(); else if (e.code === 'Escape') closeAdmin();
+      return;
+    }
+    if (screen === 'admin') { if (e.code === 'Escape' && !typing) closeAdmin(); return; }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(e.code) >= 0) e.preventDefault();
     if (e.repeat) { keys[e.code] = true; return; }
     keys[e.code] = true;
     if (e.code === 'KeyB' && screen === 'play' && !paused) mineLatch = true;
     if (e.code === 'KeyP' || e.code === 'Escape') {
       if (screen === 'play' || screen === 'pause') togglePause();
-      else if (screen === 'levels' || screen === 'options' || screen === 'confirm') { AUD.play('back'); goMenu(); }
+      else if (screen === 'levels' || screen === 'options') { AUD.play('back'); goMenu(); }
     }
     if (e.code === 'KeyM') { save.options.muted = !save.options.muted; applyAudioOptions(); persist(); toast(save.options.muted ? 'Sound muted' : 'Sound on'); }
     if (e.code === 'F11') { e.preventDefault(); setFullscreen(!save.options.fullscreen); }
@@ -91,7 +101,7 @@
   function loadOptionsUi() {
     $('o-music').value = Math.round(save.options.musicVolume * 100);
     $('o-sfx').value = Math.round(save.options.sfxVolume * 100);
-    $('o-full').checked = save.options.fullscreen; $('o-fps').checked = save.options.showFps; $('o-unlock').checked = save.options.unlockAll;
+    $('o-full').checked = save.options.fullscreen; $('o-fps').checked = save.options.showFps;
   }
   $('o-music').addEventListener('input', function (e) { save.options.musicVolume = e.target.value / 100; applyAudioOptions(); });
   $('o-music').addEventListener('change', persist);
@@ -99,7 +109,6 @@
   $('o-sfx').addEventListener('change', function () { AUD.play('shot'); persist(); });
   $('o-full').addEventListener('change', function (e) { setFullscreen(e.target.checked); });
   $('o-fps').addEventListener('change', function (e) { save.options.showFps = e.target.checked; persist(); });
-  $('o-unlock').addEventListener('change', function (e) { save.options.unlockAll = e.target.checked; persist(); });
 
   /* ---------- menu scene (idle tanks behind the menus) ---------- */
   function ensureMenuScene() {
@@ -114,21 +123,13 @@
     ensureMenuScene(); updateMenu(); show('menu'); AUD.setLayers({}); AUD.startMusic('menu');
   }
   function updateMenu() {
-    var c = save.campaign, b = $('b-play');
-    if (c) {
-      b.innerHTML = 'Continue Campaign<span class="sub">Mission ' + c.missionNo + '  |  ' + c.lives + (c.lives === 1 ? ' life' : ' lives') + '  |  ' + c.tanksDestroyed + ' tanks</span>';
-      $('b-new').style.display = 'block';
-    } else { b.textContent = 'Play Campaign'; $('b-new').style.display = 'none'; }
     var st = $('menuStats'); st.innerHTML = '';
     if (save.progress.bestMedal) st.appendChild(medalCanvas(save.progress.bestMedal, 40));
     var span = document.createElement('span');
-    span.textContent = 'Best medal: ' + medalName(save.progress.bestMedal) + '   |   Best run: ' + save.progress.bestTanks + ' tanks   |   Missions cleared: ' + save.progress.cleared.length + '/100';
+    span.textContent = 'Best medals: ' + save.progress.bestMedal + ' of ' + CONFIG.medals.length + '   |   Best run: ' + save.progress.bestTanks + ' tanks   |   Missions cleared: ' + save.progress.cleared.length + '/' + CONFIG.missions.total;
     st.appendChild(span);
   }
-  $('b-play').onclick = function () { AUD.play('click'); startCampaign(false); };
-  $('b-new').onclick = function () { AUD.play('click'); show('confirm'); };
-  $('b-confirm-yes').onclick = function () { AUD.play('click'); startCampaign(true); };
-  $('b-confirm-no').onclick = function () { AUD.play('back'); goMenu(); };
+  $('b-play').onclick = function () { AUD.play('click'); startCampaign(); };
   $('b-levels').onclick = function () { AUD.play('click'); openLevels(); };
   $('b-options').onclick = function () { AUD.play('click'); loadOptionsUi(); show('options'); };
   $('b-options-back').onclick = function () { AUD.play('back'); goMenu(); };
@@ -142,7 +143,7 @@
     for (var n = 1; n <= CONFIG.missions.total; n++) {
       (function (n) {
         var b = document.createElement('button'); b.className = 'cell'; b.textContent = n; b.dataset.n = n;
-        b.onclick = function () { if (SAVE.isUnlocked(save, n)) { AUD.play('click'); startPractice(n); } else { AUD.play('back'); toast('Clear Mission 20 in the campaign to unlock this mission'); } };
+        b.onclick = function () { if (SAVE.isUnlocked(save, n)) { AUD.play('click'); startPractice(n); } else { AUD.play('back'); toast('Clear Mission ' + CONFIG.missions.actOne + ' in the campaign to unlock this mission'); } };
         b.onmouseenter = b.onfocus = function () { levelInfo(n); };
         g.appendChild(b); cells.push(b);
       })(n);
@@ -153,17 +154,18 @@
       var n = i + 1;
       b.classList.toggle('locked', !SAVE.isUnlocked(save, n));
       b.classList.toggle('done', save.progress.cleared.indexOf(n) >= 0);
+      b.classList.toggle('reward', CAMP.isRewardMission(n));
     });
     var st = $('levelStats'); st.innerHTML = '';
     if (save.progress.bestMedal) st.appendChild(medalCanvas(save.progress.bestMedal, 34));
-    var s = document.createElement('span'); s.textContent = 'Best medal: ' + medalName(save.progress.bestMedal) + '   |   Best run: ' + save.progress.bestTanks + ' tanks'; st.appendChild(s);
-    $('levelInfo').textContent = 'Pick a mission. Practice runs start with 3 lives and never touch your campaign save.';
+    var s = document.createElement('span'); s.textContent = 'Best medals: ' + save.progress.bestMedal + ' of ' + CONFIG.medals.length + '   |   Best run: ' + save.progress.bestTanks + ' tanks'; st.appendChild(s);
+    $('levelInfo').textContent = 'Pick a mission. Practice runs start with 3 lives. A star marks a hard mission that earns an extra life.';
     show('levels');
   }
   function levelInfo(n) {
     var box = $('levelInfo'); box.innerHTML = '';
     var m = LEVELS.getMission(n, 1);
-    var label = document.createElement('span'); label.textContent = 'Mission ' + n + (SAVE.isUnlocked(save, n) ? '' : ' (locked)') + ':  ';
+    var label = document.createElement('span'); label.textContent = 'Mission ' + n + (m.title ? ' ' + m.title : '') + (CAMP.isRewardMission(n) ? ' (extra life)' : '') + (SAVE.isUnlocked(save, n) ? '' : ' (locked)') + ':  ';
     box.appendChild(label);
     if (m.kind === 'random') {
       var r = document.createElement('span'); r.textContent = m.enemyCount + ' tanks, random layout'; box.appendChild(r);
@@ -179,10 +181,10 @@
 
   /* ---------- starting runs ---------- */
   function newSeed() { return (Math.random() * 4294967296) >>> 0; }
-  function startCampaign(fresh) {
+  // The campaign always starts at Mission 1. Nothing about a run is kept when you leave it.
+  function startCampaign() {
     AUD.resume();
-    if (!fresh && save.campaign) run = copy(save.campaign);
-    else { run = CAMP.newRun({ mode: 'campaign', seed: newSeed() }); save.campaign = copy(run); persist(); }
+    run = CAMP.newRun({ mode: 'campaign', seed: newSeed() });
     beginMission();
   }
   function startPractice(n) {
@@ -195,16 +197,23 @@
     clearTimeout(failTimer); $('banner').classList.remove('show');
     paused = false;
     sim = CAMP.startMissionState(run);
+    sim.cheats = cheats;
     renderer.setMission(sim, run.seed + run.missionNo);
     renderer.snapshot(sim);
-    shownMedal = run.medal; applied = false; hudMission = run.missionNo;
+    applied = false; hudMission = run.missionNo;
+    var mt = CAMP.missionOf(run).title; hudLabel = 'Mission ' + run.missionNo + (mt ? ': ' + mt : '');
     var remaining = sim.tanks.filter(function (t) { return t.team === 'enemy'; });
     var cnt = {}; remaining.forEach(function (t) { cnt[t.type] = (cnt[t.type] || 0) + 1; });
     $('introMode').textContent = run.mode === 'campaign' ? 'CAMPAIGN' : 'PRACTICE';
     $('introTitle').textContent = 'Mission ' + run.missionNo;
+    $('introName').textContent = CAMP.missionOf(run).title || '';
     $('introCount').textContent = 'Enemy tanks: ' + remaining.length;
     var ic = $('introIcons'); ic.innerHTML = '';
     CONFIG.enemyOrder.forEach(function (t) { for (var i = 0; i < (cnt[t] || 0); i++) ic.appendChild(tankIcon(t, 54)); });
+    var rw = $('introReward'), nr = CAMP.nextReward(run);
+    if (CAMP.isRewardMission(run.missionNo) && run.rewarded.indexOf(run.missionNo) < 0) { rw.innerHTML = '<span class="gold">\u2605 HARD MISSION: clear it to earn an EXTRA LIFE</span>'; }
+    else if (nr) { rw.textContent = 'Next extra life: Mission ' + nr; }
+    else rw.textContent = '';
     $('introLives').textContent = 'Lives: ' + run.lives + (run.killedSpawns.length ? '   |   ' + run.killedSpawns.length + ' already destroyed' : '');
     fireHeld = fireLatch = mineLatch = false;
     show('intro'); AUD.play('intro'); AUD.setLayers({}); AUD.startMusic('menu');
@@ -225,8 +234,21 @@
   $('b-resume').onclick = function () { AUD.play('click'); togglePause(); };
   $('b-restart').onclick = function () { AUD.play('click'); beginMission(); };
   $('b-pause-quit').onclick = function () { AUD.play('back'); goMenu(); };
+  $('b-admin-pause').onclick = function () { AUD.play('click'); openAdmin('pause'); };
+  $('b-admin-menu').onclick = function () { AUD.play('click'); openAdmin('menu'); };
 
   /* ---------- end of attempt ---------- */
+  // Medals are only shown at the very end of a run: how many you earned.
+  function medalRow(box, tier) {
+    box.innerHTML = '';
+    var line = document.createElement('div'); line.style.display = 'flex'; line.style.gap = '4px'; line.style.alignItems = 'center';
+    for (var i = 1; i <= tier; i++) line.appendChild(medalCanvas(i, 56));
+    box.appendChild(line);
+    var t = document.createElement('span');
+    t.textContent = tier === 0 ? 'No medals this time' : 'Medals earned: ' + tier + ' of ' + CONFIG.medals.length + '  (' + medalName(tier) + ')';
+    box.appendChild(t);
+  }
+
   function endAttempt() {
     var summary = CAMP.finishAttempt(run, sim);
     applied = true;
@@ -234,21 +256,29 @@
     document.body.classList.remove('playing');
     if (summary.result === 'cleared') {
       AUD.play('missionClear');
-      if (summary.extraLife) setTimeout(function () { AUD.play('extraLife'); }, 1100);
       var lines = [];
-      lines.push('Lives: ' + run.lives);
+      if (summary.extraLife) {
+        lifeFlash = 150;
+        lines.push('<span class="good">EXTRA LIFE earned!</span>');
+        lines.push('Lives: ' + summary.livesBefore + ' → ' + summary.livesAfter);
+        setTimeout(function () { AUD.play('extraLife'); }, 900);
+        showLifeBanner(summary.livesAfter);
+      } else lines.push('Lives: ' + run.lives);
       lines.push('Tanks destroyed: ' + run.tanksDestroyed);
-      $('clearLines').innerHTML = lines.join('<br>') + (summary.extraLife ? '<br><span class="good">EXTRA LIFE earned!</span>' : '') +
-        (run.mode === 'campaign' && summary.missionNo === 20 ? '<br><span class="good">GOLD medal! All 100 missions unlocked!</span>' : '');
+      var nr = CAMP.nextReward(run);
+      if (nr && !summary.completed) lines.push('<span class="sub" style="font-size:20px">Next extra life: Mission ' + nr + '</span>');
+      if (run.mode === 'campaign' && summary.missionNo === CONFIG.missions.actOne) lines.push('<span class="good">First act beaten! All ' + CONFIG.missions.total + ' missions unlocked!</span>');
+      $('clearLines').innerHTML = lines.join('<br>');
       $('clearTitle').textContent = summary.completed ? 'CAMPAIGN COMPLETE!' : 'MISSION ' + summary.missionNo + ' CLEAR!';
-      var mc = $('clearMedal'); mc.innerHTML = ''; if (run.medal) { mc.appendChild(medalCanvas(run.medal, 46)); var sp = document.createElement('span'); sp.textContent = medalName(run.medal) + ' medal'; mc.appendChild(sp); }
+      var mc = $('clearMedal'); mc.innerHTML = '';
+      if (summary.completed) medalRow(mc, run.medal);
       var canNext = !summary.completed && (run.mode === 'campaign' || SAVE.isUnlocked(save, run.missionNo));
       $('b-next').style.display = canNext ? 'block' : 'none';
       show('clear');
     } else if (summary.gameOver) {
       AUD.play('gameOver'); AUD.setLayers({});
-      $('overLines').innerHTML = 'Tanks destroyed: ' + run.tanksDestroyed + '<br>Medal earned: ' + medalName(run.medal);
-      var om = $('overMedal'); om.innerHTML = ''; if (run.medal) om.appendChild(medalCanvas(run.medal, 56));
+      $('overLines').innerHTML = 'Tanks destroyed: ' + run.tanksDestroyed + '<br>Reached Mission ' + run.missionNo;
+      medalRow($('overMedal'), run.medal);
       $('b-over-again').textContent = run.mode === 'campaign' ? 'New Campaign' : 'Try Again';
       $('b-over-levels').style.display = run.mode === 'campaign' ? 'none' : 'block';
       show('over');
@@ -259,9 +289,107 @@
   }
   $('b-next').onclick = function () { AUD.play('click'); beginMission(); };
   $('b-clear-menu').onclick = function () { AUD.play('back'); goMenu(); };
-  $('b-over-again').onclick = function () { AUD.play('click'); if (run && run.mode === 'practice') startPractice(run.startMission || 1); else startCampaign(true); };
+  $('b-over-again').onclick = function () { AUD.play('click'); if (run && run.mode === 'practice') startPractice(run.startMission || 1); else startCampaign(); };
   $('b-over-levels').onclick = function () { AUD.play('back'); openLevels(); };
   $('b-over-menu').onclick = function () { AUD.play('back'); goMenu(); };
+
+  /* ---------- admin panel (home screen and pause screen only, PIN protected) ---------- */
+  function cheatText() {
+    var a = [];
+    if (cheats.god) a.push('god'); if (cheats.rapid) a.push('rapid'); if (cheats.freezeAI) a.push('frozen enemies');
+    if (cheats.speed !== 1) a.push(cheats.speed + 'x speed'); if (run && run.cheated && !a.length) a.push('edited run');
+    return a.join(', ');
+  }
+  function markCheated() { if (run) run.cheated = true; }
+
+  function openAdmin(from) {
+    adminFrom = from === 'pause' ? 'pause' : 'menu';
+    if (adminFrom === 'pause' && !(run && sim)) adminFrom = 'menu';
+    if (adminOK) { showAdminPanel(); return; }
+    $('pinInput').value = ''; $('pinMsg').textContent = '';
+    show('pin');
+  }
+  function submitPin() {
+    var v = $('pinInput').value;
+    $('pinInput').value = '';
+    if (pinHash(v) === ADMIN_HASH) { adminOK = true; AUD.play('click'); showAdminPanel(); }
+    else { AUD.play('back'); $('pinMsg').textContent = 'Wrong code'; $('pinInput').focus(); }
+  }
+  function closeAdmin() {
+    AUD.play('back');
+    if (adminFrom === 'pause' && run && sim) { show('pause'); screen = 'pause'; }
+    else { goMenu(); }
+  }
+  $('b-pin-ok').onclick = submitPin;
+  $('b-pin-cancel').onclick = closeAdmin;
+  $('b-admin-back').onclick = closeAdmin;
+
+  var medalSel = $('a-medal'), typeSel = $('a-type');
+  CONFIG.medals.forEach(function (m, i) { var o = document.createElement('option'); o.value = i + 1; o.textContent = m.name; medalSel.appendChild(o); });
+  CONFIG.enemyOrder.forEach(function (t) { var o = document.createElement('option'); o.value = t; o.textContent = CONFIG.enemies[t].name; typeSel.appendChild(o); });
+
+  function showAdminPanel() {
+    var inRun = adminFrom === 'pause' && run && sim;
+    document.querySelectorAll('[data-needs-run-sec]').forEach(function (e) { e.style.display = inRun ? 'block' : 'none'; });
+    $('a-skip').disabled = !inRun;
+    $('a-unlock').checked = save.options.unlockAll;
+    $('a-debug').checked = debugOverlay; $('a-fps').checked = save.options.showFps;
+    $('a-god').checked = cheats.god; $('a-rapid').checked = cheats.rapid; $('a-freeze').checked = cheats.freezeAI; $('a-speed').value = String(cheats.speed);
+    $('a-jump').max = CONFIG.missions.total; $('a-jump').value = inRun ? run.missionNo : 1;
+    if (inRun) { $('a-lives').value = run.lives; $('a-kills').value = run.tanksDestroyed; }
+    $('a-jumpnote').textContent = inRun ? 'Moves your current run to that mission.' : 'Starts a practice run at that mission.';
+    $('a-info').textContent = 'Code protected. Saved progress: ' + save.progress.cleared.length + ' of ' + CONFIG.missions.total + ' missions cleared.';
+    $('a-reset').textContent = 'Reset all saved progress';
+    show('admin');
+  }
+  function num(id, lo, hi) { var v = Math.floor(Number($(id).value)); if (!isFinite(v)) v = lo; return Math.max(lo, Math.min(hi, v)); }
+
+  $('a-unlock').onchange = function (e) { save.options.unlockAll = e.target.checked; persist(); };
+  $('a-debug').onchange = function (e) { debugOverlay = e.target.checked; };
+  $('a-fps').onchange = function (e) { save.options.showFps = e.target.checked; persist(); };
+  $('a-god').onchange = function (e) { cheats.god = e.target.checked; markCheated(); };
+  $('a-rapid').onchange = function (e) { cheats.rapid = e.target.checked; markCheated(); };
+  $('a-freeze').onchange = function (e) { cheats.freezeAI = e.target.checked; markCheated(); };
+  $('a-speed').onchange = function (e) { cheats.speed = Number(e.target.value) || 1; markCheated(); };
+  $('a-jump-go').onclick = function () {
+    var n = num('a-jump', 1, CONFIG.missions.total);
+    AUD.play('click');
+    if (adminFrom === 'pause' && run && sim) { markCheated(); run.missionNo = n; run.killedSpawns = []; paused = false; beginMission(); }
+    else { startPractice(n); run.cheated = true; }
+  };
+  $('a-skip').onclick = function () {
+    if (!(run && sim)) return;
+    markCheated(); SIM.adminKillAll(sim); AUD.play('click');
+    show(null); screen = 'play'; paused = false; document.body.classList.add('playing');
+  };
+  $('a-clearall').onclick = function () {
+    save.progress.cleared = []; for (var n = 1; n <= CONFIG.missions.total; n++) save.progress.cleared.push(n);
+    persist(); toast('All missions marked as cleared'); AUD.play('click');
+  };
+  $('a-lives-set').onclick = function () { if (!run) return; markCheated(); run.lives = num('a-lives', 1, 99); AUD.play('click'); };
+  $('a-life-plus').onclick = function () { if (!run) return; markCheated(); run.lives++; lifeFlash = 90; $('a-lives').value = run.lives; AUD.play('extraLife'); };
+  $('a-kills-set').onclick = function () {
+    if (!run) return; markCheated();
+    run.tanksDestroyed = num('a-kills', 0, 9999); run.medal = CAMP.medalFor(run.tanksDestroyed); AUD.play('click');
+  };
+  $('a-medal-set').onclick = function () {
+    if (!run) return; markCheated();
+    var tier = Number(medalSel.value) || 0;
+    if (tier) run.tanksDestroyed = Math.max(run.tanksDestroyed, CONFIG.medals[tier - 1].tanks);
+    run.medal = Math.max(CAMP.medalFor(run.tanksDestroyed), tier); $('a-kills').value = run.tanksDestroyed; AUD.play('click');
+  };
+  $('a-killall').onclick = function () { if (!sim) return; markCheated(); SIM.adminKillAll(sim); AUD.play('explosion'); };
+  $('a-spawn').onclick = function () {
+    if (!sim) return; markCheated();
+    var x = lastMouseTile ? lastMouseTile.x : sim.w - 4, y = lastMouseTile ? lastMouseTile.y : sim.h / 2;
+    var p = GEOM.nearestFree(sim, x, y);
+    SIM.adminSpawn(sim, typeSel.value, p.x, p.y); AUD.play('click'); toast('Spawned a ' + CONFIG.enemies[typeSel.value].name + ' tank');
+  };
+  $('a-reset').onclick = function () {
+    var b = $('a-reset');
+    if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Click again to erase everything'; setTimeout(function () { b.dataset.armed = '0'; b.textContent = 'Reset all saved progress'; }, 4000); return; }
+    b.dataset.armed = '0'; save.progress = SAVE.defaultSave().progress; persist(); updateMenu(); b.textContent = 'Progress erased'; AUD.play('gameOver');
+  };
 
   /* ---------- events to sound ---------- */
   function playEvents(events) {
@@ -293,14 +421,12 @@
     return o;
   }
 
-  function showBanner(tier) {
-    var m = CONFIG.medals[tier - 1];
-    var c = $('bannerMedal'), x = c.getContext('2d'); x.clearRect(0, 0, 90, 90); ART.drawMedal(x, tier, 45, 22, 56);
-    $('bannerT1').textContent = m.name.toUpperCase() + ' MEDAL';
-    $('bannerT1').style.color = m.color;
-    $('bannerT2').textContent = m.tanks + ' tanks destroyed';
-    var b = $('banner'); b.classList.add('show'); AUD.play('medal');
-    clearTimeout(showBanner.h); showBanner.h = setTimeout(function () { b.classList.remove('show'); }, 3600);
+  function showLifeBanner(lives) {
+    var c = $('bannerMedal'), x = c.getContext('2d'); x.clearRect(0, 0, 90, 90); ART.drawLifeIcon(x, 45, 45, 70);
+    $('bannerT1').textContent = 'EXTRA LIFE'; $('bannerT1').style.color = '#9bff9b';
+    $('bannerT2').textContent = 'You now have ' + lives + (lives === 1 ? ' life' : ' lives');
+    var b = $('banner'); b.classList.add('show');
+    clearTimeout(showLifeBanner.h); showLifeBanner.h = setTimeout(function () { b.classList.remove('show'); }, 3200);
   }
 
   /* ---------- one simulation tick ---------- */
@@ -309,8 +435,6 @@
     SIM.step(sim, { 0: cmd });
     renderer.fx(sim.events, sim);
     playEvents(sim.events);
-    var total = run.tanksDestroyed + (applied ? 0 : sim.kills), tier = CAMP.medalFor(total);
-    if (tier > shownMedal) { shownMedal = tier; showBanner(tier); }
     if (++layerCheck % 10 === 0) AUD.setLayers(aliveTypes());
     if (sim.done && screen === 'play') endAttempt();
   }
@@ -330,20 +454,22 @@
       }
       if (n === 5) acc = 0;
     }
-    var inGame = (screen === 'play' || screen === 'pause' || screen === 'clear' || screen === 'over' || screen === 'intro') && sim;
+    if (lifeFlash > 0) lifeFlash--;
+    var inGame = (screen === 'play' || screen === 'pause' || screen === 'clear' || screen === 'over' || screen === 'intro' || ((screen === 'pin' || screen === 'admin') && adminFrom === 'pause')) && sim;
     if (inGame) {
       var me = sim.tanks[0];
       $('ready').classList.toggle('show', screen === 'play' && sim.freeze > 0);
       renderer.draw(sim, screen === 'play' ? Math.min(1, acc * 60) : 1, {
         mouse: mouse, time: t, crosshair: screen === 'play' || screen === 'pause',
-        showFps: save.options.showFps, fps: fps, dim: screen === 'pause' || screen === 'clear' || screen === 'over' || screen === 'intro',
-        hud: { lives: run.lives, mission: hudMission, kills: run.tanksDestroyed + (applied ? 0 : sim.kills), medal: shownMedal,
+        showFps: save.options.showFps, fps: fps, debug: debugOverlay, dim: screen !== 'play',
+        hud: { lives: run.lives, mission: hudMission, label: hudLabel, kills: run.tanksDestroyed + (applied ? 0 : sim.kills),
+          nextReward: CAMP.nextReward(run), lifeFlash: lifeFlash, cheats: cheatText(),
           mines: Math.max(0, CONFIG.player.maxMines - SIM.countMines(sim, me.id)), minesMax: CONFIG.player.maxMines }
       });
     } else if (menuSim) {
       $('ready').classList.remove('show');
       menuSim.tanks.forEach(function (tk, i) { tk.turret = tk.team === 'player' ? -0.4 : Math.sin(t * 0.6 + i * 1.7) * 1.2 + (tk.x > 12 ? Math.PI : 0); });
-      renderer.draw(menuSim, 1, { time: t, dim: true, showFps: save.options.showFps, fps: fps });
+      renderer.draw(menuSim, 1, { time: t, dim: true, showFps: save.options.showFps, fps: fps, debug: debugOverlay && screen === 'admin' });
     }
     requestAnimationFrame(frame);
   }
@@ -365,6 +491,7 @@
     advance: function (n, cmd) { for (var i = 0; i < n && !sim.done; i++) stepWith(cmd || { moveX: 0, moveY: 0, aimAngle: 0, fire: false, mine: false }); },
     sim: function () { return sim; }, run: function () { return run; },
     setSave: function (s) { save = SAVE.sanitize(s); updateMenu(); },
-    bannerTest: showBanner
+    openAdmin: openAdmin, tryPin: function (v) { $('pinInput').value = v; submitPin(); }, adminOK: function () { return adminOK; },
+    cheats: function () { return cheats; }, lifeBanner: showLifeBanner, adminClick: function (id) { $(id).click(); }
   };
 })();

@@ -9,10 +9,9 @@
 
   function defaultSave() {
     return {
-      version: 1,
+      version: 2,
       options: { musicVolume: 0.6, sfxVolume: 0.8, muted: false, fullscreen: true, showFps: false, unlockAll: false },
-      progress: { fullUnlocked: false, cleared: [], bestMedal: 0, bestTanks: 0, totalTanks: 0, campaignsWon: 0 },
-      campaign: null
+      progress: { fullUnlocked: false, cleared: [], bestMedal: 0, bestTanks: 0, totalTanks: 0, campaignsWon: 0 }
     };
   }
 
@@ -27,23 +26,14 @@
     d.options.sfxVolume = clamp01(o.sfxVolume, d.options.sfxVolume);
     ['muted', 'fullscreen', 'showFps', 'unlockAll'].forEach(function (k) { if (typeof o[k] === 'boolean') d.options[k] = o[k]; });
     d.progress.fullUnlocked = p.fullUnlocked === true;
-    if (Array.isArray(p.cleared)) {
-      d.progress.cleared = p.cleared.filter(function (n, i, a) { return Number.isInteger(n) && n >= 1 && n <= 100 && a.indexOf(n) === i; }).sort(function (a, b) { return a - b; });
+    // Saves from version 1 used the old mission numbers, so their cleared list no longer matches.
+    if (Array.isArray(p.cleared) && raw.version === 2) {
+      d.progress.cleared = p.cleared.filter(function (n, i, a) { return Number.isInteger(n) && n >= 1 && n <= CONFIG.missions.total && a.indexOf(n) === i; }).sort(function (a, b) { return a - b; });
     }
     ['bestMedal', 'bestTanks', 'totalTanks', 'campaignsWon'].forEach(function (k) {
       if (typeof p[k] === 'number' && isFinite(p[k]) && p[k] >= 0) d.progress[k] = Math.floor(p[k]);
     });
     d.progress.bestMedal = Math.min(d.progress.bestMedal, CONFIG.medals.length);
-    var c = raw.campaign;
-    if (c && typeof c === 'object' && c.mode === 'campaign' && Number.isInteger(c.missionNo) && c.missionNo >= 1 && c.missionNo <= 100 && !c.gameOver && !c.completed) {
-      d.campaign = {
-        mode: 'campaign', seed: (c.seed >>> 0), missionNo: c.missionNo,
-        lives: Math.max(1, Math.floor(c.lives || 1)), tanksDestroyed: Math.max(0, Math.floor(c.tanksDestroyed || 0)),
-        missionsCleared: Math.max(0, Math.floor(c.missionsCleared || 0)),
-        killedSpawns: Array.isArray(c.killedSpawns) ? c.killedSpawns.filter(Number.isInteger) : [],
-        medal: Math.max(0, Math.min(4, Math.floor(c.medal || 0))), gameOver: false, completed: false
-      };
-    }
     return d;
   }
 
@@ -58,25 +48,19 @@
   function recordAttempt(save, run, summary) {
     var p = save.progress;
     p.totalTanks += summary.kills;
-    if (run.tanksDestroyed > p.bestTanks) p.bestTanks = run.tanksDestroyed;
-    if (run.medal > p.bestMedal) p.bestMedal = run.medal;
+    // Runs that used admin cheats never change the best medal or best run.
+    if (!run.cheated) {
+      if (run.tanksDestroyed > p.bestTanks) p.bestTanks = run.tanksDestroyed;
+      if (run.medal > p.bestMedal) p.bestMedal = run.medal;
+    }
     if (summary.result === 'cleared') {
       if (p.cleared.indexOf(summary.missionNo) < 0) { p.cleared.push(summary.missionNo); p.cleared.sort(function (a, b) { return a - b; }); }
       if (run.mode === 'campaign' && summary.missionNo >= CONFIG.missions.openAtStart) p.fullUnlocked = true;
       if (run.mode === 'campaign' && summary.completed) p.campaignsWon++;
     }
-    if (run.mode === 'campaign') {
-      save.campaign = (run.gameOver || run.completed) ? null : JSON.parse(JSON.stringify(run));
-    }
     return save;
   }
 
-  // Remember the run at the start of a mission so Continue works after quitting.
-  function snapshotCampaign(save, run) {
-    if (run.mode === 'campaign' && !run.gameOver && !run.completed) save.campaign = JSON.parse(JSON.stringify(run));
-    return save;
-  }
-
-  var api = { defaultSave: defaultSave, sanitize: sanitize, maxUnlocked: maxUnlocked, isUnlocked: isUnlocked, recordAttempt: recordAttempt, snapshotCampaign: snapshotCampaign };
+  var api = { defaultSave: defaultSave, sanitize: sanitize, maxUnlocked: maxUnlocked, isUnlocked: isUnlocked, recordAttempt: recordAttempt };
   if (isNode) module.exports = api; else TK.save = api;
 })();

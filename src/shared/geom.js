@@ -8,17 +8,24 @@
 
   var TAU = Math.PI * 2;
 
+  // Wall values: 0 floor, 1 wood block, 2 pit. Bullets are stopped by blocks only.
+  // Tanks are stopped by blocks and pits.
   function wallAt(state, x, y) {
     var gx = Math.floor(x), gy = Math.floor(y);
     if (gx < 0 || gy < 0 || gx >= state.w || gy >= state.h) return true;
     return state.walls[gy * state.w + gx] === 1;
+  }
+  function solidAt(state, x, y) {
+    var gx = Math.floor(x), gy = Math.floor(y);
+    if (gx < 0 || gy < 0 || gx >= state.w || gy >= state.h) return true;
+    return state.walls[gy * state.w + gx] > 0;
   }
 
   function circleWall(state, x, y, r) {
     var x0 = Math.floor(x - r), x1 = Math.floor(x + r), y0 = Math.floor(y - r), y1 = Math.floor(y + r);
     for (var gy = y0; gy <= y1; gy++) {
       for (var gx = x0; gx <= x1; gx++) {
-        if (gx < 0 || gy < 0 || gx >= state.w || gy >= state.h || state.walls[gy * state.w + gx] === 1) {
+        if (gx < 0 || gy < 0 || gx >= state.w || gy >= state.h || state.walls[gy * state.w + gx] > 0) {
           var cx = Math.max(gx, Math.min(x, gx + 1));
           var cy = Math.max(gy, Math.min(y, gy + 1));
           var dx = x - cx, dy = y - cy;
@@ -158,7 +165,7 @@
   }
 
   var api = {
-    TAU: TAU, wallAt: wallAt, circleWall: circleWall, angDiff: angDiff, turnToward: turnToward, dist: dist,
+    TAU: TAU, wallAt: wallAt, solidAt: solidAt, circleWall: circleWall, angDiff: angDiff, turnToward: turnToward, dist: dist,
     reflect: reflect, los: los, traceShot: traceShot, findShot: findShot, flowField: flowField,
     flowStep: flowStep, nearestFree: nearestFree
   };

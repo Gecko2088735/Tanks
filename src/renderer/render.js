@@ -83,7 +83,7 @@
   };
 
   Renderer.prototype.drawBackdrop = function (ctx) {
-    ctx.fillStyle = '#2b1d12'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#2a1c10'; ctx.fillRect(0, 0, W, H);
   };
 
   // opts: {alpha, mouse:{x,y}|null, time, hud:{lives, mission, kills, mines}, showFps, fps, crosshair, dim}
@@ -145,9 +145,7 @@
       if (p.k === 'ring') {
         ctx.strokeStyle = 'rgba(255,' + Math.round(200 - 120 * f) + ',60,' + (0.8 * (1 - f)) + ')'; ctx.lineWidth = 6 * (1 - f) + 1;
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (0.2 + 0.8 * Math.sqrt(f)), 0, Math.PI * 2); ctx.stroke();
-        var g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * (0.2 + 0.8 * f));
-        g.addColorStop(0, 'rgba(255,230,140,' + (0.55 * (1 - f)) + ')'); g.addColorStop(1, 'rgba(255,120,30,0)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,200,90,' + (0.4 * (1 - f)) + ')'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (0.2 + 0.8 * Math.sqrt(f)), 0, Math.PI * 2); ctx.fill();
         continue;
       }
       p.x += p.vx; p.y += p.vy; p.vx *= 0.95; p.vy *= 0.95;
@@ -156,6 +154,7 @@
       else { ctx.fillStyle = 'rgba(255,240,170,' + (1 - f) + ')'; ctx.fillRect(p.x - 1, p.y - 1, 2.2, 2.2); }
     }
 
+    if (opts.debug && state) this.drawDebug(ctx, state);
     if (opts.crosshair && opts.mouse) ART.drawCrosshair(ctx, opts.mouse.x, opts.mouse.y - HUD, opts.time || 0);
     ctx.restore();
 
@@ -163,36 +162,66 @@
     if (opts.dim) { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, 0, W, H); }
   };
 
+  // Admin debug overlay: hitboxes, who each enemy is aiming at, mine blast zones, tile grid.
+  Renderer.prototype.drawDebug = function (ctx, state) {
+    var x, y;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 1;
+    for (x = 1; x < state.w; x++) { ctx.beginPath(); ctx.moveTo(x * T, 0); ctx.lineTo(x * T, state.h * T); ctx.stroke(); }
+    for (y = 1; y < state.h; y++) { ctx.beginPath(); ctx.moveTo(0, y * T); ctx.lineTo(state.w * T, y * T); ctx.stroke(); }
+    state.mines.forEach(function (m) {
+      ctx.strokeStyle = m.hot ? 'rgba(255,40,20,0.9)' : 'rgba(255,160,40,0.7)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(m.x * T, m.y * T, CONFIG.mine.blastRadius * T, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = '700 12px monospace'; ctx.textAlign = 'center'; ctx.fillText((m.fuse / 60).toFixed(1), m.x * T, m.y * T - 18);
+    });
+    state.tanks.forEach(function (t) {
+      if (!t.alive) return;
+      ctx.strokeStyle = t.team === 'player' ? '#3fa0ff' : '#ff4a3a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(t.x * T, t.y * T, CONFIG.tankRadius * T, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(t.x * T, t.y * T); ctx.lineTo(t.x * T + Math.cos(t.turret) * 60, t.y * T + Math.sin(t.turret) * 60); ctx.stroke();
+      if (t.team === 'enemy') { ctx.fillStyle = '#fff'; ctx.font = '700 11px monospace'; ctx.textAlign = 'center'; ctx.fillText(t.type + ' #' + t.id, t.x * T, t.y * T - 26); }
+    });
+    state.bullets.forEach(function (b) { ctx.strokeStyle = '#ffee55'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(b.x * T, b.y * T); ctx.lineTo((b.x + b.vx * 0.25) * T, (b.y + b.vy * 0.25) * T); ctx.stroke(); });
+    ctx.restore();
+  };
+
   Renderer.prototype.drawHud = function (ctx, state, o) {
     var hud = o.hud; if (!hud) return;
-    var g = ctx.createLinearGradient(0, 0, 0, HUD); g.addColorStop(0, '#3a2818'); g.addColorStop(1, '#27190d');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, HUD);
-    ctx.fillStyle = 'rgba(255,220,160,0.18)'; ctx.fillRect(0, HUD - 2, W, 2);
+    ctx.fillStyle = '#3a2a1b'; ctx.fillRect(0, 0, W, HUD);
+    ctx.fillStyle = '#241709'; ctx.fillRect(0, HUD - 3, W, 3);
     ctx.textBaseline = 'middle';
-    // lives as little blue tanks
-    ctx.font = '700 15px "Trebuchet MS", Verdana, sans-serif'; ctx.fillStyle = '#f2dfb8'; ctx.textAlign = 'left';
-    ctx.fillText('LIVES', 16, HUD / 2);
-    var i;
-    for (i = 0; i < Math.min(hud.lives, 9); i++) {
-      ART.drawTank(ctx, { type: 'player', slot: 0 }, 92 + i * 30, HUD / 2, 0, 0, 0, 1, 0.5);
+    var font = function (px, wt) { ctx.font = (wt || 700) + ' ' + px + 'px "Trebuchet MS", Verdana, sans-serif'; };
+    var i, flash = hud.lifeFlash > 0 && Math.floor(hud.lifeFlash / 6) % 2 === 0;
+    // lives: little blue tanks, then a plain number when there are many
+    font(15); ctx.fillStyle = flash ? '#9bff9b' : '#f2dfb8'; ctx.textAlign = 'left';
+    ctx.fillText('LIVES', 16, HUD / 2 - 1);
+    var shown = Math.min(hud.lives, 6);
+    for (i = 0; i < shown; i++) ART.drawTank(ctx, { type: 'player', slot: 0 }, 92 + i * 30, HUD / 2 - 1, 0, 0, 0, 1, 0.5);
+    var lx = 92 + shown * 30 - 8;
+    if (hud.lives > 6 || flash) { ctx.fillStyle = flash ? '#9bff9b' : '#f2dfb8'; font(17, 800); ctx.fillText('x' + hud.lives, lx + 4, HUD / 2 - 1); lx += 44; }
+    if (hud.nextReward) {
+      ctx.fillStyle = '#f2c230'; ART.drawStar(ctx, lx + 14, HUD / 2 - 1, 8, 3.6, 5); ctx.fill();
+      ctx.fillStyle = '#f2dfb8'; font(13, 700); ctx.textAlign = 'left';
+      ctx.fillText('1UP: mission ' + hud.nextReward, lx + 27, HUD / 2 - 1);
     }
-    if (hud.lives > 9) { ctx.fillStyle = '#f2dfb8'; ctx.fillText('+' + (hud.lives - 9), 92 + 9 * 30, HUD / 2); }
-    ctx.textAlign = 'center'; ctx.font = '800 22px "Trebuchet MS", Verdana, sans-serif'; ctx.fillStyle = '#fff3d6';
-    ctx.fillText(hud.label || ('Mission ' + hud.mission), W / 2, HUD / 2 - 1);
-    // destroyed counter + medal
-    ctx.textAlign = 'right'; ctx.font = '700 15px "Trebuchet MS", Verdana, sans-serif'; ctx.fillStyle = '#f2dfb8';
+    ctx.textAlign = 'center'; font(22, 800); ctx.fillStyle = '#fff3d6';
+    var label = hud.label || ('Mission ' + hud.mission);
+    ctx.fillText(label, W / 2 + 70, HUD / 2 - 1);
+    // destroyed counter + medal + mines
+    ctx.textAlign = 'right'; font(15); ctx.fillStyle = '#f2dfb8';
     var right = W - 16;
-    if (o.showFps) { ctx.fillText(Math.round(o.fps || 0) + ' FPS', right, HUD / 2); right -= 80; }
-    ctx.fillStyle = '#f2dfb8'; ctx.fillText('MINES', right - 46, HUD / 2);
+    if (o.showFps) { ctx.fillText(Math.round(o.fps || 0) + ' FPS', right, HUD / 2 - 1); right -= 80; }
+    ctx.fillText('MINES', right - 46, HUD / 2 - 1);
     for (i = 0; i < hud.minesMax; i++) {
       var on = i < hud.mines, mx = right - 30 + i * 22;
-      ctx.fillStyle = on ? '#8b9096' : 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.arc(mx, HUD / 2, 8, 0, Math.PI * 2); ctx.fill();
-      if (on) { ctx.fillStyle = '#d6342a'; ctx.beginPath(); ctx.arc(mx, HUD / 2, 3, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = on ? '#8b9096' : 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.arc(mx, HUD / 2 - 1, 8, 0, Math.PI * 2); ctx.fill();
+      if (on) { ctx.fillStyle = '#d6342a'; ctx.beginPath(); ctx.arc(mx, HUD / 2 - 1, 3, 0, Math.PI * 2); ctx.fill(); }
     }
     ctx.textAlign = 'right'; ctx.fillStyle = '#f2dfb8';
     var txt = 'DESTROYED  ' + hud.kills, tw = ctx.measureText(txt).width;
-    ctx.fillText(txt, right - 130, HUD / 2);
-    if (hud.medal) ART.drawMedal(ctx, hud.medal, right - 130 - tw - 26, HUD / 2 - 2, 24);
+    ctx.fillText(txt, right - 130, HUD / 2 - 1);
+    if (hud.medal) ART.drawMedal(ctx, hud.medal, right - 130 - tw - 26, HUD / 2 - 3, 24);
+    if (hud.cheats) { ctx.textAlign = 'left'; font(11, 800); ctx.fillStyle = '#ff7b6b'; ctx.fillText('ADMIN: ' + hud.cheats, 16, HUD - 7); }
   };
 
   Renderer.W = W; Renderer.H = H;
