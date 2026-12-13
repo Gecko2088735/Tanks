@@ -119,7 +119,7 @@
       mines: M.custom ? raw.mines !== false : true,
       admin: admin
     };
-    if (M.custom && raw.layout) { var lay = cleanLayout(raw.layout); if (lay) s.layout = lay; }
+    if (raw.layout) { var lay = cleanLayout(raw.layout); if (lay) s.layout = lay; }
     if (s.draft === 'off') s.points = 0;
     return s;
   }

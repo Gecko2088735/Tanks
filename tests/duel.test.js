@@ -217,7 +217,7 @@ test('a map from the editor is cleaned up and keeps its own stone and oak', () =
   const s = D.normalizeSetup({ mode: 'custom', layout: lay });
   assert.ok(s.layout, 'layout kept');
   assert.strictEqual(s.layout.units.length, 3, 'bad types and doubles are dropped');
-  assert.strictEqual(D.normalizeSetup({ mode: 'classic', layout: lay }).layout, undefined, 'only the custom mode takes a layout');
+  assert.ok(D.normalizeSetup({ mode: 'classic', layout: lay }).layout, 'every mode can use a custom map');
   assert.strictEqual(D.normalizeSetup({ mode: 'custom', layout: { rows: ['x'] } }).layout, undefined);
   const st = D.createRound({ setup: s, side: 0, seed: 5 });
   const w = (x, y) => st.walls[(y + 1) * 24 + (x + 1)];

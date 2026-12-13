@@ -29,7 +29,7 @@
   function copy(o) { return JSON.parse(JSON.stringify(o)); }
   function toast(msg, ms) { var t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(function () { t.classList.remove('show'); }, ms || 1400); }
   function show(name) {
-    ['menu', 'profile', 'stats', 'coop', 'party', 'pgame', 'ptank', 'dmap', 'editor', 'ddraft', 'dscore', 'levels', 'options', 'intro', 'pause', 'clear', 'over', 'pin', 'admin'].forEach(function (s) { $('s-' + s).classList.toggle('show', s === name); });
+    ['menu', 'profile', 'stats', 'coop', 'party', 'pgame', 'ptank', 'dmap', 'editor', 'mymaps', 'ddraft', 'dscore', 'levels', 'options', 'intro', 'pause', 'clear', 'over', 'pin', 'admin'].forEach(function (s) { $('s-' + s).classList.toggle('show', s === name); });
     screen = name || 'play';
     document.body.classList.toggle('playing', screen === 'play');
     var first = name === 'pin' ? $('pinInput') : document.querySelector('#s-' + name + ' .btn:not(.ghost), #s-' + name + ' .cell:not(.locked)');
@@ -87,6 +87,7 @@
       else if (screen === 'pgame' || screen === 'ptank') { AUD.play('back'); showParty(); }
       else if (screen === 'dmap') { AUD.play('back'); openGameMenu(); }
       else if (screen === 'editor') { AUD.play('back'); refreshMapScreen(); show('dmap'); }
+      else if (screen === 'mymaps') { AUD.play('back'); show('editor'); }
       else if (screen === 'options') { AUD.play('back'); goMenu(); }
     }
     if (e.code === 'KeyM') { save.options.muted = !save.options.muted; applyAudioOptions(); persist(); toast(save.options.muted ? 'Sound muted' : 'Sound on'); }
@@ -950,9 +951,16 @@
         box.appendChild(b);
       })(i);
     }
+    paintEditorBtn();
     $('dm-page').textContent = dsetup.useLayout ? 'Using your own map. Click any map to switch back.' : 'Page ' + (dsetup.page + 1) + ' of ' + DUEL.PAGES;
   }
   function markSeg(el, val) { Array.prototype.forEach.call(el.children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === String(val)); }); }
+  // Every mode can use your own map. The button sits on the first page of maps (and on every page in Custom mode).
+  function paintEditorBtn() {
+    var M = DUEL.MODES[dsetup.cfg.mode];
+    $('b-dm-editor').style.display = (M.custom || dsetup.page === 0) ? '' : 'none';
+    $('b-dm-editor').textContent = dsetup.layout ? 'Edit My Map' : 'Custom Map';
+  }
   function refreshMapScreen() {
     var c = dsetup.cfg, M = DUEL.MODES[c.mode], L = c.admin ? DUEL.ADMIN_LIMITS : DUEL.LIMITS;
     $('dm-rounds').max = L.rounds[1]; $('dm-points').max = L.points[1];
@@ -961,8 +969,7 @@
     $('dm-points-row').style.display = M.pointsOption && c.draft !== 'off' ? '' : 'none';
     $('dm-draft-row').style.display = M.custom ? '' : 'none';
     $('dm-mines-row').style.display = M.custom ? '' : 'none';
-    $('b-dm-editor').style.display = M.custom ? '' : 'none';
-    $('b-dm-editor').textContent = dsetup.layout ? 'Edit My Map' : 'Map Editor';
+    paintEditorBtn();
     $('b-dm-admin').textContent = c.admin ? 'ADMIN ON' : 'ADMIN';
     $('b-dmap-go').textContent = isOwner() ? 'Start' : 'Send to Host';
     $('dm-rounds').value = c.rounds; $('dm-rounds-v').textContent = c.rounds;
@@ -996,7 +1003,7 @@
     ed = { rows: [], a: [1, 1], b: [20, 12], units: [], tool: 'oak', type: 'red', side: 0 };
     if (dsetup.layout) { ed.rows = dsetup.layout.rows.map(function (r) { return r.split(''); }); ed.a = dsetup.layout.a.slice(); ed.b = dsetup.layout.b.slice(); ed.units = dsetup.layout.units.map(function (u) { return u.slice(); }); }
     else edBlank();
-    $('edName').value = ''; paintSavedMaps(); paintEdTools(); drawEditor(); show('editor');
+    $('edName').value = ''; paintEdTools(); drawEditor(); show('editor');
   }
   function paintEdTools() {
     var box = $('edTools'); box.innerHTML = '';
@@ -1011,10 +1018,18 @@
       b.onclick = function () { AUD.play('click'); ed.type = type; ed.tool = 'unit'; paintEdTools(); };
       tb.appendChild(b);
     });
-    markSeg($('edSideSeg'), ed.side);
-    $('edNote').textContent = 'Tanks placed: ' + ed.units.length + ' of 40. Start 1 and Start 2 are where the two sides begin. Tanks you place belong to the side you pick.';
+    drawEdFlag();
   }
-  Array.prototype.forEach.call($('edSideSeg').children, function (b) { b.onclick = function () { AUD.play('click'); ed.side = +b.getAttribute('data-v'); ed.tool = 'unit'; paintEdTools(); }; });
+  // The flag shows which side the tanks you place will fight for. Click it to switch.
+  function drawEdFlag() {
+    var c = $('edFlag'), g = c.getContext('2d'), col = ed.side === 0 ? '#2a5bd7' : '#d93a3a';
+    g.clearRect(0, 0, c.width, c.height);
+    g.fillStyle = '#3f2c15'; g.fillRect(9, 3, 4, 29);
+    g.fillStyle = col; g.beginPath(); g.moveTo(13, 4); g.lineTo(40, 11); g.lineTo(13, 19); g.closePath(); g.fill();
+    g.strokeStyle = '#fff3d6'; g.lineWidth = 2; g.stroke();
+    g.fillStyle = '#fff'; g.font = '800 11px "Trebuchet MS", Verdana, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(ed.side + 1), 22, 11);
+  }
+  $('b-ed-flag').onclick = function () { AUD.play('click'); ed.side = ed.side ? 0 : 1; ed.tool = 'unit'; paintEdTools(); };
   function unitAt(x, y) { for (var i = 0; i < ed.units.length; i++) if (ed.units[i][2] === x && ed.units[i][3] === y) return i; return -1; }
   function isStart(x, y) { return (ed.a[0] === x && ed.a[1] === y) || (ed.b[0] === x && ed.b[1] === y); }
   function edPaint(x, y) {
@@ -1035,7 +1050,6 @@
       if (ed.units.length >= 40) { toast('That is the most tanks a map can have.'); return; }
       ed.units.push([ed.side, ed.type, x, y]);
     } else if (t === 'unitErase') { if (ui >= 0) ed.units.splice(ui, 1); }
-    $('edNote').textContent = 'Tanks placed: ' + ed.units.length + ' of 40. Start 1 and Start 2 are where the two sides begin. Tanks you place belong to the side you pick.';
     drawEditor();
   }
   function drawEditor() {
@@ -1063,8 +1077,8 @@
   // Saved maps: up to SAVE.MAX_MAPS, kept in the save file for good.
   function edLayoutNow() { return { rows: ed.rows.map(function (r) { return r.join(''); }), a: ed.a, b: ed.b, units: ed.units }; }
   function paintSavedMaps() {
-    var box = $('edSlots'); box.innerHTML = '';
-    $('edSavedTitle').textContent = 'MY MAPS (' + save.maps.length + ' OF ' + SAVE.MAX_MAPS + ')';
+    var box = $('mmSlots'); box.innerHTML = '';
+    $('mmTitle').textContent = 'MY MAPS (' + save.maps.length + ' OF ' + SAVE.MAX_MAPS + ')';
     for (var i = 0; i < SAVE.MAX_MAPS; i++) {
       var m = save.maps[i], d = document.createElement('div');
       if (!m) { d.className = 'empty'; d.textContent = 'Empty'; box.appendChild(d); continue; }
@@ -1076,7 +1090,7 @@
           AUD.play('click'); var mm = save.maps[idx];
           ed.rows = mm.layout.rows.map(function (r) { return r.split(''); }); ed.a = mm.layout.a.slice(); ed.b = mm.layout.b.slice();
           ed.units = mm.layout.units.map(function (u) { return u.slice(); });
-          $('edName').value = mm.name; paintEdTools(); drawEditor(); toast('Loaded ' + mm.name);
+          $('edName').value = mm.name; paintEdTools(); drawEditor(); show('editor'); toast('Loaded ' + mm.name);
         };
         dl.onclick = function () {
           var nm = save.maps[idx].name;
@@ -1091,10 +1105,12 @@
     var r = SAVE.saveMap(save, $('edName').value, edLayoutNow());
     if (r === 'full') { AUD.play('back'); toast('You can save up to ' + SAVE.MAX_MAPS + ' maps. Delete one first.'); return; }
     if (r === 'bad') { AUD.play('back'); toast('That map cannot be saved.'); return; }
-    AUD.play('click'); persist(); paintSavedMaps();
+    AUD.play('click'); persist();
     toast(r === 'replaced' ? 'Map replaced' : 'Map saved');
   };
-  $('b-ed-blank').onclick = function () { AUD.play('back'); edBlank(); drawEditor(); paintEdTools(); };
+  $('b-ed-load').onclick = function () { AUD.play('click'); paintSavedMaps(); show('mymaps'); };
+  $('b-mm-blank').onclick = function () { AUD.play('click'); edBlank(); $('edName').value = ''; paintEdTools(); drawEditor(); show('editor'); };
+  $('b-mm-back').onclick = function () { AUD.play('back'); show('editor'); };
   $('b-ed-cancel').onclick = function () { AUD.play('back'); refreshMapScreen(); show('dmap'); };
   $('b-ed-done').onclick = function () {
     var lay = DUEL.cleanLayout({ rows: ed.rows.map(function (r) { return r.join(''); }), a: ed.a, b: ed.b, units: ed.units });
@@ -1398,6 +1414,7 @@
     screen: function () { return screen; },
     startPractice: startPractice, startCampaign: startCampaign, openLevels: openLevels, openOptions: function () { loadOptionsUi(); show('options'); },
     skipIntro: startPlay, togglePause: togglePause, goMenu: goMenu,
+    openDuelSetup: function (m) { openDuelSetup(m); },
     openEditor: function () { if (!dsetup) dsetup = { cfg: {}, layout: null, useLayout: false, page: 0 }; openEditor(); },
     advance: function (n, cmd) { for (var i = 0; i < n && !sim.done; i++) stepWith(cmd || { moveX: 0, moveY: 0, aimAngle: 0, fire: false, mine: false }); },
     sim: function () { return sim; }, run: function () { return run; },

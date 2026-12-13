@@ -212,6 +212,7 @@ app.whenReady().then(async () => { try {
   check((await ex(A, 'document.getElementById("dm-rounds").max')) === '99' && (await ex(A, 'document.getElementById("dm-points").max')) === '500', 'admin raises the round and point limits');
   await ex(A, 'var r=document.getElementById("dm-rounds"); r.value=1; r.dispatchEvent(new Event("input"))');
   // map editor
+  check((await ex(A, 'document.getElementById("b-dm-editor").style.display')) !== 'none', 'the custom map button is on the first page of maps');
   await click(A, 'b-dm-editor');
   check(await screenIs(A, 'editor', 2000), 'the map editor opens');
   const edClick = async (cx, cy) => ex(A, '(function(){var c=document.getElementById("edCanvas"), r=c.getBoundingClientRect(); var x=r.left+(' + cx + '+0.5)/22*r.width, y=r.top+(' + cy + '+0.5)/14*r.height; c.dispatchEvent(new MouseEvent("mousedown",{button:0,clientX:x,clientY:y,bubbles:true})); window.dispatchEvent(new MouseEvent("mouseup",{button:0}));})()');
@@ -219,9 +220,8 @@ app.whenReady().then(async () => { try {
   await clickText(A, '#edTools .abtn', 'Oak block'); await edClick(10, 7); await edClick(11, 7);
   await clickText(A, '#edTools .abtn', 'Pit'); await edClick(5, 5);
   await ex(A, 'document.querySelectorAll("#edTanks .pick")[3].click()');   // yellow
-  await ex(A, 'document.querySelectorAll("#edSideSeg button")[0].click()');
   await edClick(3, 3);
-  await ex(A, 'document.querySelectorAll("#edSideSeg button")[1].click()');
+  await click(A, 'b-ed-flag');   // the flag switches the side of the tanks placed next
   await edClick(18, 10);
   await shot(A, 'p14-editor');
   await click(A, 'b-ed-done');
