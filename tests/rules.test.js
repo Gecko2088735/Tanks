@@ -23,18 +23,18 @@ function comp(m) {
 const ACT1 = CONFIG.missions.actOne;
 const TOTAL = CONFIG.missions.total;
 
-test('the first act has 28 missions and a lot of tanks, and the campaign has 108 missions', () => {
+test('the first act has 40 missions and a lot of tanks, and the campaign has 120 missions', () => {
   let total = 0;
   for (let n = 1; n <= ACT1; n++) total += L.getMission(n, 1).enemyCount;
   assert.strictEqual(total, L.actOneTotal());
-  assert.strictEqual(ACT1, 28);
-  assert.strictEqual(TOTAL, 108);
-  assert.ok(total >= 120, 'act one is a long fight, ' + total + ' tanks');
+  assert.strictEqual(ACT1, 40);
+  assert.strictEqual(TOTAL, 120);
+  assert.ok(total >= 150, 'act one is a long fight, ' + total + ' tanks');
 });
 
 test('medals are hard to get: finishing the whole first act is not enough for Gold', () => {
   const need = CONFIG.medals.map((m) => m.tanks);
-  assert.deepStrictEqual(need, [40, 90, 160, 300]);
+  assert.deepStrictEqual(need, [40, 100, 220, 400]);
   assert.ok(L.actOneTotal() < need[2], 'Gold needs more than the first act can give');
   assert.ok(L.actOneTotal() > need[1], 'Silver is reachable inside the first act');
 });
@@ -43,33 +43,43 @@ test('anchor missions', () => {
   const m = (n) => L.getMission(n, 99);
   assert.deepStrictEqual(comp(m(1)), { brown: 1 });
   assert.ok(comp(m(2)).grey >= 1);
-  assert.deepStrictEqual(comp(m(5)), { brown: 3, grey: 2 });
-  assert.ok(comp(m(6)).teal >= 1);
-  assert.deepStrictEqual(comp(m(7)), { teal: 2 });
-  assert.deepStrictEqual(comp(m(9)), { teal: 5 });
-  assert.ok(comp(m(10)).yellow >= 1);
-  assert.deepStrictEqual(comp(m(11)), { yellow: 2 });
-  assert.ok(comp(m(13)).red >= 1);
-  assert.deepStrictEqual(comp(m(14)), { red: 2 });
-  assert.deepStrictEqual(comp(m(16)), { red: 3, green: 2 });
-  assert.deepStrictEqual(comp(m(17)), { green: 2 });
-  assert.deepStrictEqual(comp(m(19)), { red: 3, green: 3, yellow: 1 });
-  assert.ok(comp(m(20)).purple >= 1);
-  assert.deepStrictEqual(comp(m(21)), { purple: 2 });
-  assert.deepStrictEqual(comp(m(22)), { green: 2, purple: 3, red: 1 });
-  assert.deepStrictEqual(comp(m(23)), { green: 6 });
-  assert.deepStrictEqual(comp(m(26)), { teal: 1, yellow: 1, red: 1, green: 1, purple: 2 });
-  assert.deepStrictEqual(comp(m(27)), { white: 3 });
-  assert.deepStrictEqual(comp(m(28)), { white: 2, purple: 3 });
-  assert.deepStrictEqual(comp(m(36)), { green: 1, purple: 2, white: 2 });
-  assert.ok(comp(m(51)).black >= 1);
-  assert.deepStrictEqual(comp(m(58)), { green: 1, white: 1, black: 2 });
-  assert.deepStrictEqual(comp(m(82)), { grey: 8 });
-  assert.deepStrictEqual(comp(m(108)), { green: 1, black: 4, white: 1, brown: 2 });
+  assert.deepStrictEqual(comp(m(3)), { brown: 2, grey: 1 });
+  assert.deepStrictEqual(comp(m(7)), { brown: 3, grey: 2 });
+  assert.deepStrictEqual(comp(m(8)), { brown: 10 });
+  assert.deepStrictEqual(comp(m(9)), { teal: 1, brown: 2 });
+  assert.ok(comp(m(10)).teal >= 1);
+  assert.deepStrictEqual(comp(m(11)), { teal: 2 });
+  assert.deepStrictEqual(comp(m(14)), { teal: 5 });
+  assert.deepStrictEqual(comp(m(15)), { yellow: 1, grey: 2 });
+  assert.ok(comp(m(16)).yellow >= 1);
+  assert.deepStrictEqual(comp(m(17)), { yellow: 2 });
+  assert.deepStrictEqual(comp(m(18)), { grey: 12 });
+  assert.ok(comp(m(21)).red >= 1);
+  assert.deepStrictEqual(comp(m(22)), { red: 2 });
+  assert.deepStrictEqual(comp(m(25)), { red: 3, green: 2 });
+  assert.deepStrictEqual(comp(m(26)), { green: 2 });
+  assert.deepStrictEqual(comp(m(28)), { red: 3, green: 3, yellow: 1 });
+  assert.ok(comp(m(30)).purple >= 1);
+  assert.deepStrictEqual(comp(m(31)), { purple: 2 });
+  assert.strictEqual(m(32).enemyCount, 12);
+  assert.deepStrictEqual(comp(m(33)), { green: 2, purple: 3, red: 1 });
+  assert.deepStrictEqual(comp(m(34)), { green: 6 });
+  assert.deepStrictEqual(comp(m(37)), { white: 1, red: 2 });
+  assert.deepStrictEqual(comp(m(38)), { teal: 1, yellow: 1, red: 1, green: 1, purple: 2 });
+  assert.deepStrictEqual(comp(m(39)), { white: 3 });
+  assert.deepStrictEqual(comp(m(40)), { white: 2, purple: 3 });
+  assert.deepStrictEqual(comp(m(48)), { green: 1, purple: 2, white: 2 });
+  assert.deepStrictEqual(comp(m(52)), { yellow: 8 });
+  assert.ok(comp(m(63)).black >= 1);
+  assert.deepStrictEqual(comp(m(70)), { green: 1, white: 1, black: 2 });
+  assert.deepStrictEqual(comp(m(74)), { red: 10 });
+  assert.deepStrictEqual(comp(m(94)), { grey: 8 });
+  assert.strictEqual(m(107).enemyCount, 16);
+  assert.deepStrictEqual(comp(m(120)), { green: 1, black: 4, white: 1, brown: 2 });
 });
 
 test('showcase missions give a new tank type its own spotlight', () => {
-  [[7, 'teal'], [11, 'yellow'], [14, 'red'], [17, 'green'], [21, 'purple']].forEach(([n, type]) => {
+  [[11, 'teal'], [17, 'yellow'], [22, 'red'], [26, 'green'], [31, 'purple']].forEach(([n, type]) => {
     const m = L.getMission(n, 1);
     assert.ok(m.title, 'mission ' + n + ' has a title');
     assert.ok(m.enemies.every((e) => e.type === type), 'mission ' + n + ' is all ' + type);
@@ -78,10 +88,10 @@ test('showcase missions give a new tank type its own spotlight', () => {
 });
 
 test('pits stop tanks but not bullets', () => {
-  const m = L.getMission(7, 1);
+  const m = L.getMission(11, 1);
   const st = SIM.createState(m, { freeze: 0 });
   const pit = m.walls.indexOf(2);
-  assert.ok(pit > 0, 'mission 7 has pits');
+  assert.ok(pit > 0, 'mission 11 has pits');
   const px = (pit % m.w) + 0.5, py = Math.floor(pit / m.w) + 0.5;
   assert.strictEqual(G.wallAt(st, px, py), false, 'bullets fly over pits');
   assert.strictEqual(G.solidAt(st, px, py), true, 'tanks cannot enter pits');
@@ -98,28 +108,28 @@ test('pits stop tanks but not bullets', () => {
   assert.ok(st.bullets.length === 0 || st.bullets[0].x > px, 'bullet passed the pit');
 });
 
-test('mission 4 is very open, mission 27 has no blocks, mission 82 uses arena 4, mission 108 uses arena 1', () => {
+test('mission 6 is very open, mission 39 has no blocks, mission 94 uses arena 4, mission 120 uses arena 1', () => {
   const count = (m) => m.walls.filter((v) => v === 1 || v === 3).length - (2 * m.w + 2 * (m.h - 2));
-  assert.ok(count(L.getMission(4, 1)) <= 8);
-  assert.strictEqual(count(L.getMission(27, 1)), 0);
-  assert.deepStrictEqual(L.getMission(82, 1).walls, L.getMission(4, 1).walls);
-  assert.deepStrictEqual(L.getMission(108, 1).walls, L.getMission(1, 1).walls);
+  assert.ok(count(L.getMission(6, 1)) <= 8);
+  assert.strictEqual(count(L.getMission(39, 1)), 0);
+  assert.deepStrictEqual(L.getMission(94, 1).walls, L.getMission(6, 1).walls);
+  assert.deepStrictEqual(L.getMission(120, 1).walls, L.getMission(1, 1).walls);
 });
 
-test('every first act mission uses its own arena and the maps are all different', () => {
+test('the first act uses many different maps, and several missions can share one', () => {
   const seen = new Set();
   for (let n = 1; n <= ACT1; n++) seen.add(JSON.stringify(L.getMission(n, 1).walls));
-  assert.strictEqual(seen.size, ACT1);
+  assert.ok(seen.size >= 28, 'distinct maps in act one: ' + seen.size);
 });
 
-test('mission 23 has six green tanks in six different areas', () => {
-  const m = L.getMission(23, 1);
+test('mission 34 has six green tanks in six different areas', () => {
+  const m = L.getMission(34, 1);
   const cell = (e) => (e.ix < 12 ? 0 : e.ix < 16 ? 1 : 2) + (e.iy < 7 ? 0 : 3);
   assert.strictEqual(new Set(m.enemies.map(cell)).size, 6);
 });
 
-test('mission 43: the purple tank starts right in the player line of fire', () => {
-  const st = SIM.createState(L.getMission(43, 1), { freeze: 0 });
+test('mission 55: the purple tank starts right in the player line of fire', () => {
+  const st = SIM.createState(L.getMission(55, 1), { freeze: 0 });
   const p = st.tanks[0], pu = st.tanks.find((t) => t.type === 'purple');
   assert.ok(G.los(st, p.x, p.y, pu.x, pu.y));
   assert.ok(Math.abs(pu.y - p.y) < 0.6);
@@ -136,7 +146,7 @@ test('each tank color first appears on its listed mission and never earlier', ()
   for (let n = 1; n <= ACT1; n++) {
     L.getMission(n, 1).enemies.forEach((e) => assert.ok(n >= CONFIG.enemies[e.type].first, e.type + ' too early in ' + n));
   }
-  const want = { brown: 1, grey: 2, teal: 6, yellow: 10, red: 13, green: 16, purple: 20, white: 27, black: 51 };
+  const want = { brown: 1, grey: 2, teal: 9, yellow: 15, red: 20, green: 24, purple: 29, white: 37, black: 63 };
   Object.keys(want).forEach((t) => assert.strictEqual(first[t], want[t], t));
 });
 
@@ -160,16 +170,16 @@ test('random missions use the right tank count for their number', () => {
   for (let n = ACT1 + 1; n <= TOTAL; n++) {
     if (L.isFixedMission(n)) continue;
     const m = L.getMission(n, 31337);
-    const want = n >= 99 ? 9 : n >= 89 ? 8 : n >= 69 ? 7 : n >= 42 ? 6 : 5;
+    const want = n >= 111 ? 9 : n >= 101 ? 8 : n >= 81 ? 7 : n >= 54 ? 6 : 5;
     assert.strictEqual(m.enemyCount, want, 'mission ' + n);
     assert.strictEqual(m.kind, 'random');
   }
-  assert.strictEqual(L.enemyCountFor(29), 5);
   assert.strictEqual(L.enemyCountFor(41), 5);
-  assert.strictEqual(L.enemyCountFor(42), 6);
-  assert.strictEqual(L.enemyCountFor(69), 7);
-  assert.strictEqual(L.enemyCountFor(89), 8);
-  assert.strictEqual(L.enemyCountFor(99), 9);
+  assert.strictEqual(L.enemyCountFor(53), 5);
+  assert.strictEqual(L.enemyCountFor(54), 6);
+  assert.strictEqual(L.enemyCountFor(81), 7);
+  assert.strictEqual(L.enemyCountFor(101), 8);
+  assert.strictEqual(L.enemyCountFor(111), 9);
 });
 
 test('random missions are identical for the same seed and use only allowed arenas', () => {
@@ -232,33 +242,33 @@ test('extra life missions are spread unevenly and are not a fixed step', () => {
   assert.ok(new Set(gaps).size >= 4, 'gaps differ: ' + gaps);
   assert.ok(r.every((n) => n >= 1 && n <= TOTAL));
   assert.ok(r.every((n) => L.getMission(n, 5).enemyCount >= 4), 'reward missions are big fights');
-  assert.ok([7, 14, 18].every((n) => r.indexOf(n) < 0));
+  assert.ok([7, 14, 18].every((n) => r.indexOf(n) < 0), 'not the numbers the player gave as examples');
 });
 
 test('the extra life really lands in the life counter, even after dying on the way', () => {
-  const run = C.newRun({ mode: 'campaign', seed: 2, startMission: 9 });
+  const run = C.newRun({ mode: 'campaign', seed: 2, startMission: 13 });
   failMission(run, 0);
   failMission(run, 1);
   assert.strictEqual(run.lives, 1);
   const before = run.lives;
-  const s = clearMission(run); // mission 9 is a reward mission
+  const s = clearMission(run); // mission 13 is a reward mission
   assert.strictEqual(s.extraLife, true);
   assert.strictEqual(s.livesBefore, before);
   assert.strictEqual(s.livesAfter, before + 1);
   assert.strictEqual(run.lives, 2);
   assert.strictEqual(s.lives, 2);
-  assert.strictEqual(run.missionNo, 10);
+  assert.strictEqual(run.missionNo, 14);
   // dying again on the next mission costs exactly one
   failMission(run, 0);
   assert.strictEqual(run.lives, 1);
 });
 
 test('a reward is paid once per run, and nextReward points at the next one', () => {
-  const run = C.newRun({ mode: 'campaign', seed: 2, startMission: 9 });
-  assert.strictEqual(C.nextReward(run), 9);
+  const run = C.newRun({ mode: 'campaign', seed: 2, startMission: 13 });
+  assert.strictEqual(C.nextReward(run), 13);
   clearMission(run);
-  assert.strictEqual(C.nextReward(run), 19);
-  run.missionNo = 9; // replaying the same mission cannot pay twice
+  assert.strictEqual(C.nextReward(run), 28);
+  run.missionNo = 13; // replaying the same mission cannot pay twice
   const lives = run.lives;
   const s = clearMission(run);
   assert.strictEqual(s.extraLife, false);
@@ -266,14 +276,14 @@ test('a reward is paid once per run, and nextReward points at the next one', () 
 });
 
 test('dying costs a life, resets positions, keeps destroyed enemies destroyed, 0 lives is game over', () => {
-  const run = C.newRun({ mode: 'campaign', seed: 1, startMission: 3 }); // mission 3 has 4 tanks
+  const run = C.newRun({ mode: 'campaign', seed: 1, startMission: 4 }); // mission 4 has 4 tanks
   const s1 = failMission(run, 1);
   assert.strictEqual(run.lives, 2);
-  assert.strictEqual(run.missionNo, 3);
+  assert.strictEqual(run.missionNo, 4);
   assert.strictEqual(run.tanksDestroyed, 1);
   const st = C.startMissionState(run, { freeze: 0 });
   assert.strictEqual(st.tanks.filter((t) => t.team === 'enemy').length, 3, 'one enemy stays destroyed');
-  const m = L.getMission(3, 1);
+  const m = L.getMission(4, 1);
   assert.strictEqual(st.tanks[0].x, m.players[0].x);
   assert.strictEqual(st.tanks[0].y, m.players[0].y);
   failMission(run, 0);
@@ -286,20 +296,20 @@ test('dying costs a life, resets positions, keeps destroyed enemies destroyed, 0
 });
 
 test('kills before dying count once toward the total', () => {
-  const run = C.newRun({ mode: 'campaign', seed: 1, startMission: 3 });
+  const run = C.newRun({ mode: 'campaign', seed: 1, startMission: 4 });
   failMission(run, 2);
   assert.strictEqual(run.tanksDestroyed, 2);
   clearMission(run); // the other two
   assert.strictEqual(run.tanksDestroyed, 4);
 });
 
-test('medal thresholds trigger at exactly 40, 90, 160 and 300 tanks', () => {
+test('medal thresholds trigger at exactly 40, 100, 220 and 400 tanks', () => {
   const at = (n) => C.medalFor(n);
-  assert.deepStrictEqual([0, 39, 40, 89, 90, 159, 160, 299, 300, 900].map(at), [0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
-  assert.deepStrictEqual(CONFIG.medals.map((m) => m.tanks), [40, 90, 160, 300]);
+  assert.deepStrictEqual([0, 39, 40, 99, 100, 219, 220, 399, 400, 900].map(at), [0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
+  assert.deepStrictEqual(CONFIG.medals.map((m) => m.tanks), [40, 100, 220, 400]);
 });
 
-test('clearing missions 1 to 28 in order earns Silver but not Gold, and unlocks all 108 missions', () => {
+test('clearing missions 1 to 40 in order earns Silver but not Gold, and unlocks all 120 missions', () => {
   let save = S.defaultSave();
   const run = C.newRun({ mode: 'campaign', seed: 5 });
   assert.strictEqual(S.maxUnlocked(save), ACT1);

@@ -11,6 +11,9 @@
     title: 'Tanks',
     creator: 'Swiftness',
 
+    // Co-op: the relay server address people use by default (they can type another one). Empty means ask.
+    net: { defaultServer: '', inputDelayTicks: 6 },
+
     tickRate: 60,
     // Full grid including the dark border ring. Playable interior is (w-2) by (h-2).
     grid: { w: 24, h: 16 },
@@ -37,21 +40,21 @@
     },
 
     // Extra lives are a reward for beating the hard missions listed here (uneven on purpose).
-    lives: { start: 3, rewardMissions: [9, 19, 28, 36, 51, 66, 82, 99] },
+    lives: { start: 3, rewardMissions: [13, 28, 40, 48, 63, 78, 94, 111] },
 
     medals: [
       { id: 'bronze', name: 'Bronze', tanks: 40, color: '#c8814a' },
-      { id: 'silver', name: 'Silver', tanks: 90, color: '#c9ced6' },
-      { id: 'gold', name: 'Gold', tanks: 160, color: '#f2c230' },
-      { id: 'platinum', name: 'Platinum', tanks: 300, color: '#9fe3f2' }
+      { id: 'silver', name: 'Silver', tanks: 100, color: '#c9ced6' },
+      { id: 'gold', name: 'Gold', tanks: 220, color: '#f2c230' },
+      { id: 'platinum', name: 'Platinum', tanks: 400, color: '#9fe3f2' }
     ],
 
     missions: {
-      total: 108,
-      actOne: 28,              // the hand built opening campaign; clearing the last one earns Gold
-      openAtStart: 28,         // missions open in Level Select before the first act is beaten
+      total: 120,
+      actOne: 40,              // the hand built opening campaign; clearing the last one earns Gold
+      openAtStart: 40,         // missions open in Level Select before the first act is beaten
       // [first mission, enemy count] for normal (random) missions
-      countBreakpoints: [[29, 5], [42, 6], [69, 7], [89, 8], [99, 9]],
+      countBreakpoints: [[41, 5], [54, 6], [81, 7], [101, 8], [111, 9]],
       // Arenas that random missions never use (the tiny and wide open ones):
       randomArenaExclude: [1, 2, 3, 4, 27],
       randomMinSpawnDistance: 7
@@ -85,37 +88,37 @@
         smarts: 'Low', colors: { body: '#8d949b', dark: '#575d63', light: '#bcc3c9', turret: '#a3abb2' }
       },
       teal: {
-        name: 'Teal', first: 6, speed: SPEED.low, maxBullets: 1, bounces: 0, maxMines: 0,
+        name: 'Teal', first: 9, speed: SPEED.low, maxBullets: 1, bounces: 0, maxMines: 0,
         shot: 'rocket', bulletSpeed: 11, cooldownTicks: 100, turretTurn: 4.5, bodyTurn: 4,
         smarts: 'Normal-High', colors: { body: '#23a99c', dark: '#12665e', light: '#6fd9cd', turret: '#35c1b3' }
       },
       yellow: {
-        name: 'Yellow', first: 10, speed: SPEED.high, maxBullets: 1, bounces: 1, maxMines: 4,
+        name: 'Yellow', first: 15, speed: SPEED.high, maxBullets: 1, bounces: 1, maxMines: 4,
         shot: 'bullet', bulletSpeed: 6.2, cooldownTicks: 110, turretTurn: 3, bodyTurn: 8,
         smarts: 'Extremely low', colors: { body: '#e4be22', dark: '#8f7410', light: '#f8e27a', turret: '#f1d04a' }
       },
       red: {
-        name: 'Red', first: 13, speed: SPEED.normal, maxBullets: 3, bounces: 1, maxMines: 0,
+        name: 'Red', first: 20, speed: SPEED.normal, maxBullets: 3, bounces: 1, maxMines: 0,
         shot: 'bullet', bulletSpeed: 6.5, cooldownTicks: 28, turretTurn: 5, bodyTurn: 6,
         smarts: 'Normal', colors: { body: '#cf3a30', dark: '#7e1a14', light: '#f08a82', turret: '#e24d42' }
       },
       green: {
-        name: 'Green', first: 16, speed: SPEED.immobile, maxBullets: 2, bounces: 2, maxMines: 0,
+        name: 'Green', first: 24, speed: SPEED.immobile, maxBullets: 2, bounces: 2, maxMines: 0,
         shot: 'rocket', bulletSpeed: 8.5, cooldownTicks: 55, turretTurn: 6.5, bodyTurn: 3,
         smarts: 'Extremely high', colors: { body: '#38983f', dark: '#1d5a22', light: '#7fd286', turret: '#4bb352' }
       },
       purple: {
-        name: 'Purple', first: 20, speed: SPEED.high, maxBullets: 5, bounces: 1, maxMines: 2,
+        name: 'Purple', first: 29, speed: SPEED.high, maxBullets: 5, bounces: 1, maxMines: 2,
         shot: 'bullet', bulletSpeed: 6.8, cooldownTicks: 22, turretTurn: 6, bodyTurn: 8,
         smarts: 'High', colors: { body: '#8445c0', dark: '#4a2272', light: '#c192ee', turret: '#9a5ad6' }
       },
       white: {
-        name: 'White', first: 27, speed: SPEED.normal, maxBullets: 5, bounces: 1, maxMines: 2,
+        name: 'White', first: 37, speed: SPEED.normal, maxBullets: 5, bounces: 1, maxMines: 2,
         shot: 'bullet', bulletSpeed: 6.5, cooldownTicks: 26, turretTurn: 4.5, bodyTurn: 6,
         smarts: 'Normal-Low', colors: { body: '#eeeeee', dark: '#9a9a9a', light: '#ffffff', turret: '#dcdcdc' }
       },
       black: {
-        name: 'Black', first: 51, speed: SPEED.extreme, maxBullets: 2, bounces: 0, maxMines: 2,
+        name: 'Black', first: 63, speed: SPEED.extreme, maxBullets: 2, bounces: 0, maxMines: 2,
         shot: 'rocket', bulletSpeed: 12, cooldownTicks: 45, turretTurn: 8, bodyTurn: 10,
         smarts: 'Extremely high', colors: { body: '#2b2b32', dark: '#101014', light: '#5b5b66', turret: '#3a3a44' }
       }

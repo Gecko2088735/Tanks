@@ -1,0 +1,10 @@
+{
+  "name": "tanks-relay",
+  "version": "1.0.0",
+  "description": "Tiny relay server for Tanks co-op. It only passes messages between two players.",
+  "private": true,
+  "main": "relay.js",
+  "scripts": { "start": "node relay.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}

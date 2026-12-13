@@ -276,7 +276,7 @@ test('state is a plain serializable object', () => {
 
 test('white tanks become invisible shortly after the mission starts', () => {
   const L = require('../src/shared/levels');
-  const st = SIM.createState(L.getMission(27, 1), { freeze: 0 });
+  const st = SIM.createState(L.getMission(39, 1), { freeze: 0 });
   run(st, 10, NOP);
   assert.ok(st.tanks.filter((t) => t.type === 'white').every((t) => !t.invisible));
   run(st, CONFIG.whiteInvisibleAfter + 10, NOP);
@@ -284,9 +284,9 @@ test('white tanks become invisible shortly after the mission starts', () => {
   if (whites.length) assert.ok(whites.every((t) => t.invisible));
 });
 
-test('mission 27 has no walls apart from the border', () => {
+test('mission 39 has no walls apart from the border', () => {
   const L = require('../src/shared/levels');
-  const m = L.getMission(27, 1);
+  const m = L.getMission(39, 1);
   for (let y = 1; y < m.h - 1; y++) for (let x = 1; x < m.w - 1; x++) assert.strictEqual(m.walls[y * m.w + x], 0);
 });
 
@@ -299,7 +299,7 @@ test('the shot search finds a ricochet path around a wall', () => {
   assert.ok(sh);
 });
 
-test('all 108 missions run for 40 seconds with an idle player and a bot player, with no errors or bad numbers', () => {
+test('all 120 missions run for 40 seconds with an idle player and a bot player, with no errors or bad numbers', () => {
   const L = require('../src/shared/levels');
   const { botCommand } = require('./helpers/bot');
   let worst = 0;

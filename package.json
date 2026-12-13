@@ -17,7 +17,8 @@
     "icon": "node tools/make-icon.js",
     "shots": "xvfb-run -a electron --no-sandbox --disable-gpu tools/autoshot-main.js",
     "dist": "electron-builder --win --x64 --publish never",
-    "dist:mac": "electron-builder --mac --publish never"
+    "dist:mac": "electron-builder --mac --publish never",
+    "coopcheck": "xvfb-run -a electron --no-sandbox --disable-gpu tools/coop-check-main.js"
   },
   "build": {
     "appId": "com.swiftness.tanks",
@@ -85,6 +86,7 @@
   },
   "devDependencies": {
     "electron": "^45.6.2",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "ws": "^8.23.2"
   }
 }

@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   const killAllEnemies = '(function(){var s=__tanksDebug.sim();s.tanks.filter(function(t){return t.team==="enemy"}).forEach(function(t){TK.sim.killTank(s,t,s.tanks[0].id)});})()';
 
   await ex('__tanksDebug.openLevels()'); await wait(300);
-  check((await ex('document.querySelectorAll("#levelGrid .cell").length')) === 108, 'level select shows 108 missions');
+  check((await ex('document.querySelectorAll("#levelGrid .cell").length')) === 120, 'level select shows 120 missions');
   check((await ex('!!document.getElementById("b-levels")')) === false, 'the main menu has no Level Select button');
   check((await ex('document.querySelector("#s-pause #b-restart").textContent')) === 'Start Over', 'pause shows Start Over');
   check((await ex('document.querySelectorAll("#levelGrid .cell.locked").length')) === 0, 'level select (admin only) has no locks');
@@ -59,7 +59,7 @@ app.whenReady().then(async () => {
   await shot('05-mission-1');
 
   // The pit mission and its intro card.
-  await ex('__tanksDebug.goMenu(); __tanksDebug.startPractice(7)'); await wait(300);
+  await ex('__tanksDebug.goMenu(); __tanksDebug.startPractice(11)'); await wait(300);
   await shot('06-intro-rocket-duel');
   await ex('__tanksDebug.skipIntro()');
   const rocket = await ex('(function(){for(var i=0;i<600;i++){__tanksDebug.advance(1,{moveX:0,moveY:0.4,aimAngle:0,fire:false,mine:false});if(__tanksDebug.sim().bullets.some(function(b){return b.kind==="rocket"}))return true;}return false;})()');
@@ -67,7 +67,7 @@ app.whenReady().then(async () => {
   await ex(K(3, { moveY: 0.4 }));
   await shot('07-rocket-duel');
 
-  for (const [n, name] of [[25, 'maze-25'], [29, 'random-29'], [91, 'diamond-91'], [99, 'fortress-99'], [28, 'ghost-28']]) {
+  for (const [n, name] of [[25, 'maze-25'], [43, 'random-43'], [18, 'grey-swarm'], [32, 'chaos'], [107, 'total-chaos'], [111, 'fortress-111'], [40, 'ghost-40']]) {
     await ex('__tanksDebug.goMenu(); __tanksDebug.startPractice(' + n + ')'); await wait(200);
     await ex('__tanksDebug.skipIntro()');
     await ex(K(150, { moveY: -0.2 }));
@@ -93,7 +93,7 @@ app.whenReady().then(async () => {
   await ex('__tanksDebug.cheats().god = false');
 
   // Extra life: clear the hard mission 9 from 2 lives and watch the counter go to 3.
-  await ex('__tanksDebug.goMenu(); __tanksDebug.startPractice(9)'); await wait(300);
+  await ex('__tanksDebug.goMenu(); __tanksDebug.startPractice(13)'); await wait(300);
   await shot('11-intro-reward-mission');
   await ex('__tanksDebug.skipIntro(); __tanksDebug.run().lives = 2;');
   await ex('__tanksDebug.advance(80)');
@@ -133,11 +133,11 @@ app.whenReady().then(async () => {
   // Blocks: oak breaks from a mine, stone never does.
   await ex('__tanksDebug.startPractice(4)'); await wait(300); await ex('__tanksDebug.skipIntro()'); await wait(200);
   await shot('19-mission4-ponds');
-  await ex('__tanksDebug.startPractice(9)'); await wait(300); await ex('__tanksDebug.skipIntro()'); await wait(200);
+  await ex('__tanksDebug.startPractice(7)'); await wait(300); await ex('__tanksDebug.skipIntro()'); await wait(200);
   await ex('__tanksDebug.cheats().god = true');
   await shot('20-oak-and-stone');
   const pick = await ex('(function(){var s=__tanksDebug.sim(),o=null,st=null;for(var i=0;i<s.walls.length;i++){var x=i%s.w,y=(i-x)/s.w;if(x<2||y<2||x>s.w-3||y>s.h-3)continue;if(s.walls[i]===1&&!o)o={x:x,y:y};if(s.walls[i]===3&&!st)st={x:x,y:y};}return {o:o,st:st};})()');
-  check(!!(pick.o && pick.st), 'mission 9 has both oak and stone blocks');
+  check(!!(pick.o && pick.st), 'mission 7 has both oak and stone blocks');
   const before = await ex('(function(){var s=__tanksDebug.sim();return s.walls.filter(function(v){return v===1}).length+","+s.walls.filter(function(v){return v===3}).length;})()');
   await ex('(function(){var s=__tanksDebug.sim();s.freeze=0;s.tanks[0].x=1.5;s.tanks[0].y=1.5;s.mines.push({id:9990,owner:s.tanks[0].id,ownerTeam:"player",x:' + (pick.o.x + 0.5) + ',y:' + (pick.o.y + 0.5) + ',fuse:1,hot:false,beep:40,flash:0,dead:false});})()');
   await ex(K(4)); await wait(200);

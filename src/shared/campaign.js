@@ -28,7 +28,8 @@
       killedSpawns: [],                          // enemies of the current mission already destroyed
       medal: 0,
       gameOver: false,
-      completed: false
+      completed: false,
+      coop: !!opts.coop                          // two players online, sharing the lives
     };
   }
 
@@ -46,7 +47,7 @@
   function startMissionState(run, opts) {
     opts = opts || {};
     return SIM.createState(missionOf(run), {
-      players: [0], killedSpawns: run.killedSpawns, seed: run.seed,
+      players: run.coop ? [0, 1] : [0], killedSpawns: run.killedSpawns, seed: run.seed,
       freeze: opts.freeze
     });
   }

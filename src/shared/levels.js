@@ -13,50 +13,68 @@
   var GW = CONFIG.grid.w, GH = CONFIG.grid.h;
   var IW = GW - 2, IH = GH - 2;
 
-  // The first act. Mission n uses arena n. Enemies are [type, x, y].
+  // The first act, in play order. Each entry names its arena and its enemies [type, x, y].
+  // Hard missions that pay an extra life are listed in config.js (lives.rewardMissions).
   var ACT1 = {
-    1: { enemies: [['brown', 15, 7]] },
-    2: { enemies: [['brown', 17, 3], ['grey', 17, 10]] },
-    3: { enemies: [['brown', 18, 6], ['grey', 12, 6], ['grey', 18, 11], ['brown', 20, 3]] },
-    4: { enemies: [['grey', 17, 3], ['grey', 17, 10], ['brown', 12, 12], ['grey', 20, 6]] },
-    5: { name: 'Bunker', enemies: [['brown', 16, 3], ['brown', 16, 10], ['brown', 19, 6], ['grey', 11, 6], ['grey', 19, 2]] },
-    6: { enemies: [['teal', 18, 6], ['grey', 11, 3], ['grey', 11, 10], ['brown', 18, 11], ['grey', 20, 2]] },
-    7: { name: 'Rocket Duel', enemies: [['teal', 19, 3], ['teal', 19, 10]] },
-    8: { enemies: [['teal', 13, 2], ['teal', 13, 11], ['grey', 18, 5], ['brown', 19, 9], ['teal', 20, 7]] },
-    9: { enemies: [['teal', 12, 3], ['teal', 12, 10], ['teal', 19, 3], ['teal', 19, 10], ['teal', 20, 6]] },
-    10: { enemies: [['yellow', 19, 6], ['teal', 14, 2], ['grey', 14, 11], ['brown', 19, 1], ['teal', 20, 12]] },
-    11: { name: 'Minefield', enemies: [['yellow', 18, 3], ['yellow', 18, 10]] },
-    12: { enemies: [['yellow', 10, 7], ['yellow', 14, 1], ['teal', 19, 3], ['grey', 19, 10], ['grey', 20, 12]] },
-    13: { enemies: [['red', 14, 6], ['yellow', 18, 2], ['teal', 18, 11], ['grey', 13, 2], ['brown', 20, 7], ['yellow', 20, 12]] },
-    14: { name: 'Red Alert', enemies: [['red', 18, 3], ['red', 18, 10]] },
-    15: { enemies: [['red', 12, 2], ['red', 12, 11], ['yellow', 17, 6], ['teal', 19, 3], ['grey', 19, 10], ['red', 20, 6]] },
-    16: { enemies: [['red', 9, 6], ['red', 16, 4], ['green', 20, 1], ['green', 20, 12], ['red', 12, 11]] },
-    17: { name: 'Crossfire', enemies: [['green', 20, 2], ['green', 20, 11]] },
-    18: { enemies: [['red', 11, 3], ['red', 11, 10], ['green', 20, 6], ['yellow', 15, 2], ['teal', 16, 12], ['red', 19, 1]] },
-    19: { enemies: [['red', 15, 1], ['red', 15, 12], ['red', 18, 6], ['green', 10, 1], ['green', 10, 12], ['green', 20, 6], ['yellow', 10, 6]] },
-    20: { enemies: [['purple', 18, 6], ['red', 14, 2], ['red', 14, 11], ['green', 20, 12], ['yellow', 20, 1], ['teal', 20, 9]] },
-    21: { name: 'Purple Pair', enemies: [['purple', 18, 4], ['purple', 18, 9]] },
-    22: { enemies: [['green', 20, 1], ['green', 20, 12], ['purple', 14, 6], ['purple', 17, 2], ['purple', 17, 11], ['red', 20, 7]] },
-    23: { enemies: [['green', 10, 2], ['green', 14, 2], ['green', 19, 2], ['green', 10, 11], ['green', 14, 11], ['green', 19, 11]] },
-    24: { enemies: [['purple', 13, 2], ['purple', 13, 11], ['teal', 18, 3], ['teal', 18, 10], ['red', 13, 6], ['green', 20, 6], ['red', 20, 12]] },
-    25: { enemies: [['purple', 10, 4], ['purple', 10, 9], ['red', 15, 6], ['green', 20, 2], ['teal', 20, 11], ['yellow', 17, 12], ['red', 12, 2]] },
-    26: { name: 'Crossroads', enemies: [['teal', 19, 2], ['yellow', 13, 11], ['red', 15, 6], ['green', 20, 12], ['purple', 12, 2], ['purple', 20, 6]] },
-    27: { enemies: [['white', 18, 3], ['white', 18, 10], ['white', 18, 6]] },
-    28: { name: 'Ghost Hunt', enemies: [['white', 8, 2], ['white', 12, 11], ['purple', 16, 2], ['purple', 20, 11], ['purple', 20, 2]] }
+    1: { arena: 1, enemies: [['brown', 15, 7]] },
+    2: { arena: 2, enemies: [['brown', 17, 3], ['grey', 17, 10]] },
+    3: { arena: 3, enemies: [['brown', 9, 12], ['brown', 17, 11], ['grey', 18, 2]] },
+    4: { arena: 3, enemies: [['brown', 18, 6], ['grey', 12, 6], ['grey', 18, 11], ['brown', 20, 3]] },
+    5: { arena: 4, enemies: [['grey', 19, 12], ['grey', 19, 1], ['grey', 12, 1]] },
+    6: { arena: 4, enemies: [['grey', 17, 3], ['grey', 17, 10], ['brown', 12, 12], ['grey', 20, 6]] },
+    7: { arena: 5, name: 'Bunker', enemies: [['brown', 16, 3], ['brown', 16, 10], ['brown', 19, 6], ['grey', 11, 6], ['grey', 19, 2]] },
+    8: { arena: 11, name: 'Brown Wall', enemies: [['brown', 20, 11], ['brown', 20, 2], ['brown', 19, 5], ['brown', 19, 8], ['brown', 17, 12], ['brown', 11, 9], ['brown', 13, 0], ['brown', 13, 12], ['brown', 16, 4], ['brown', 16, 7]] },
+    9: { arena: 29, enemies: [['teal', 19, 8], ['brown', 16, 1], ['brown', 11, 1]] },
+    10: { arena: 6, enemies: [['teal', 18, 6], ['grey', 11, 3], ['grey', 11, 10], ['brown', 18, 11], ['grey', 20, 2]] },
+    11: { arena: 7, name: 'Rocket Duel', enemies: [['teal', 19, 3], ['teal', 19, 10]] },
+    12: { arena: 8, enemies: [['teal', 18, 7], ['grey', 14, 11], ['grey', 12, 6], ['brown', 19, 3]] },
+    13: { arena: 8, enemies: [['teal', 13, 2], ['teal', 13, 11], ['grey', 18, 5], ['brown', 19, 9], ['teal', 20, 7]] },
+    14: { arena: 9, enemies: [['teal', 12, 3], ['teal', 12, 10], ['teal', 19, 3], ['teal', 19, 10], ['teal', 20, 6]] },
+    15: { arena: 30, enemies: [['yellow', 10, 11], ['grey', 20, 12], ['grey', 20, 2]] },
+    16: { arena: 10, enemies: [['yellow', 19, 6], ['teal', 14, 2], ['grey', 14, 11], ['brown', 19, 1], ['teal', 20, 12]] },
+    17: { arena: 11, name: 'Minefield', enemies: [['yellow', 18, 3], ['yellow', 18, 10]] },
+    18: { arena: 12, name: 'Grey Swarm', enemies: [['grey', 19, 10], ['grey', 19, 1], ['grey', 15, 2], ['grey', 9, 6], ['grey', 10, 9], ['grey', 10, 12], ['grey', 6, 12], ['grey', 10, 1], ['grey', 14, 12], ['grey', 14, 9], ['grey', 14, 5], ['grey', 17, 12]] },
+    19: { arena: 12, enemies: [['yellow', 10, 7], ['yellow', 14, 1], ['teal', 19, 3], ['grey', 19, 10], ['grey', 20, 12]] },
+    20: { arena: 31, enemies: [['red', 14, 12], ['grey', 8, 12], ['grey', 20, 4]] },
+    21: { arena: 13, enemies: [['red', 14, 6], ['yellow', 18, 2], ['teal', 18, 11], ['grey', 13, 2], ['brown', 20, 7], ['yellow', 20, 12]] },
+    22: { arena: 14, name: 'Red Alert', enemies: [['red', 18, 3], ['red', 18, 10]] },
+    23: { arena: 15, enemies: [['red', 12, 2], ['red', 12, 11], ['yellow', 17, 6], ['teal', 19, 3], ['grey', 19, 10], ['red', 20, 6]] },
+    24: { arena: 16, enemies: [['green', 9, 10], ['grey', 18, 3], ['brown', 18, 12]] },
+    25: { arena: 16, enemies: [['red', 9, 6], ['red', 16, 4], ['green', 20, 1], ['green', 20, 12], ['red', 12, 11]] },
+    26: { arena: 17, name: 'Crossfire', enemies: [['green', 20, 2], ['green', 20, 11]] },
+    27: { arena: 18, enemies: [['red', 11, 3], ['red', 11, 10], ['green', 20, 6], ['yellow', 15, 2], ['teal', 16, 12], ['red', 19, 1]] },
+    28: { arena: 19, enemies: [['red', 15, 1], ['red', 15, 12], ['red', 18, 6], ['green', 10, 1], ['green', 10, 12], ['green', 20, 6], ['yellow', 10, 6]] },
+    29: { arena: 20, enemies: [['purple', 13, 1], ['grey', 19, 12], ['grey', 14, 12]] },
+    30: { arena: 20, enemies: [['purple', 18, 6], ['red', 14, 2], ['red', 14, 11], ['green', 20, 12], ['yellow', 20, 1], ['teal', 20, 9]] },
+    31: { arena: 21, name: 'Purple Pair', enemies: [['purple', 18, 4], ['purple', 18, 9]] },
+    32: { arena: 32, name: 'Chaos', enemies: [['brown', 11, 10], ['brown', 19, 3], ['brown', 20, 11], ['grey', 11, 6], ['grey', 15, 1], ['grey', 15, 6], ['teal', 15, 12], ['teal', 19, 8], ['teal', 11, 3], ['yellow', 15, 9], ['yellow', 20, 0], ['red', 0, 13]] },
+    33: { arena: 22, enemies: [['green', 20, 1], ['green', 20, 12], ['purple', 14, 6], ['purple', 17, 2], ['purple', 17, 11], ['red', 20, 7]] },
+    34: { arena: 23, enemies: [['green', 10, 2], ['green', 14, 2], ['green', 19, 2], ['green', 10, 11], ['green', 14, 11], ['green', 19, 11]] },
+    35: { arena: 24, enemies: [['purple', 13, 2], ['purple', 13, 11], ['teal', 18, 3], ['teal', 18, 10], ['red', 13, 6], ['green', 20, 6], ['red', 20, 12]] },
+    36: { arena: 25, enemies: [['purple', 10, 4], ['purple', 10, 9], ['red', 15, 6], ['green', 20, 2], ['teal', 20, 11], ['yellow', 17, 12], ['red', 12, 2]] },
+    37: { arena: 26, enemies: [['white', 20, 7], ['red', 14, 8], ['red', 15, 1]] },
+    38: { arena: 26, name: 'Crossroads', enemies: [['teal', 19, 2], ['yellow', 13, 11], ['red', 15, 6], ['green', 20, 12], ['purple', 12, 2], ['purple', 20, 6]] },
+    39: { arena: 27, enemies: [['white', 18, 3], ['white', 18, 10], ['white', 18, 6]] },
+    40: { arena: 28, name: 'Ghost Hunt', enemies: [['white', 8, 2], ['white', 12, 11], ['purple', 16, 2], ['purple', 20, 11], ['purple', 20, 2]] }
   };
 
   // Hand built missions after the first act. They reuse an arena.
   var DERIVED = {
-    36: { arena: 25, name: 'Heavy Guard', place: [['green', 20, 2], ['purple', 10, 4], ['purple', 10, 9], ['white', 15, 6], ['white', 17, 12]] },
-    43: { arena: 22, place: [['purple', 14, 6], ['white', 17, 2], ['white', 17, 11], ['yellow', 20, 1], ['yellow', 20, 12], ['green', 19, 6]] },
-    51: { arena: 24, name: 'Black Ops', place: [['black', 18, 3], ['purple', 13, 2], ['white', 13, 11], ['white', 13, 7], ['green', 20, 6], ['teal', 18, 10]] },
-    58: { arena: 19, place: [['green', 20, 6], ['white', 15, 1], ['black', 19, 3], ['black', 19, 10]] },
-    66: { arena: 18, name: 'Night Raid', place: [['black', 15, 2], ['black', 16, 12], ['purple', 11, 3], ['purple', 11, 10], ['white', 19, 2], ['green', 20, 6]] },
-    73: { arena: 16, place: [['black', 16, 4], ['white', 12, 1], ['white', 12, 12], ['purple', 18, 9], ['green', 20, 1], ['green', 20, 12]] },
-    82: { arena: 4, name: 'Swarm', place: [['grey', 17, 3], ['grey', 17, 10], ['grey', 19, 1], ['grey', 19, 12], ['grey', 14, 1], ['grey', 14, 12], ['grey', 19, 6], ['grey', 14, 6]] },
-    91: { arena: 29, place: [['black', 20, 3], ['black', 20, 10], ['purple', 16, 6], ['purple', 12, 1], ['red', 17, 2], ['red', 17, 11]] },
-    99: { arena: 31, name: 'Fortress', place: [['white', 19, 3], ['white', 19, 10], ['white', 15, 6], ['black', 20, 6], ['black', 15, 1], ['green', 20, 12]] },
-    108: { arena: 1, name: 'Final Battle', place: [['green', 20, 7], ['black', 19, 4], ['black', 19, 9], ['black', 14, 3], ['black', 14, 10], ['white', 10, 12], ['brown', 15, 7], ['brown', 10, 1]] }
+    48: { arena: 25, name: 'Heavy Guard', place: [['green', 20, 2], ['purple', 10, 4], ['purple', 10, 9], ['white', 15, 6], ['white', 17, 12]] },
+    52: { arena: 12, name: 'Mine Storm', place: [['yellow', 20, 6], ['yellow', 9, 12], ['yellow', 14, 8], ['yellow', 19, 9], ['yellow', 14, 1], ['yellow', 19, 2], ['yellow', 9, 7], ['yellow', 15, 11]] },
+    55: { arena: 22, place: [['purple', 14, 6], ['white', 17, 2], ['white', 17, 11], ['yellow', 20, 1], ['yellow', 20, 12], ['green', 19, 6]] },
+    59: { arena: 8, name: 'Rocket Rain', place: [['teal', 13, 10], ['teal', 20, 4], ['teal', 15, 1], ['teal', 12, 1], ['teal', 9, 1], ['teal', 10, 12], ['teal', 20, 9], ['teal', 16, 11], ['red', 12, 5], ['red', 8, 10]] },
+    63: { arena: 24, name: 'Black Ops', place: [['black', 18, 3], ['purple', 13, 2], ['white', 13, 11], ['white', 13, 7], ['green', 20, 6], ['teal', 18, 10]] },
+    70: { arena: 19, place: [['green', 20, 6], ['white', 15, 1], ['black', 19, 3], ['black', 19, 10]] },
+    74: { arena: 15, name: 'Red Rush', place: [['red', 11, 4], ['red', 19, 1], ['red', 16, 7], ['red', 18, 9], ['red', 14, 11], ['red', 9, 6], ['red', 10, 9], ['red', 10, 1], ['red', 19, 4], ['red', 20, 7]] },
+    78: { arena: 18, name: 'Night Raid', place: [['black', 15, 2], ['black', 16, 12], ['purple', 11, 3], ['purple', 11, 10], ['white', 19, 2], ['green', 20, 6]] },
+    85: { arena: 16, place: [['black', 16, 4], ['white', 12, 1], ['white', 12, 12], ['purple', 18, 9], ['green', 20, 1], ['green', 20, 12]] },
+    94: { arena: 4, name: 'Swarm', place: [['grey', 17, 3], ['grey', 17, 10], ['grey', 19, 1], ['grey', 19, 12], ['grey', 14, 1], ['grey', 14, 12], ['grey', 19, 6], ['grey', 14, 6]] },
+    98: { arena: 19, name: 'Hornet Nest', place: [['purple', 17, 5], ['purple', 20, 6], ['purple', 10, 7], ['purple', 19, 9], ['purple', 9, 1], ['purple', 8, 12], ['black', 15, 12], ['black', 12, 1]] },
+    103: { arena: 29, place: [['black', 20, 3], ['black', 20, 10], ['purple', 16, 6], ['purple', 12, 1], ['red', 17, 2], ['red', 17, 11]] },
+    107: { arena: 32, name: 'Total Chaos', place: [['grey', 11, 7], ['grey', 11, 3], ['grey', 15, 2], ['teal', 19, 9], ['teal', 15, 9], ['teal', 19, 3], ['yellow', 11, 10], ['yellow', 15, 12], ['red', 15, 5], ['red', 20, 6], ['red', 19, 12], ['purple', 1, 13], ['purple', 17, 7], ['white', 21, 0], ['white', 8, 13], ['black', 10, 0]] },
+    111: { arena: 31, name: 'Fortress', place: [['white', 19, 3], ['white', 19, 10], ['white', 15, 6], ['black', 20, 6], ['black', 15, 1], ['green', 20, 12]] },
+    120: { arena: 1, name: 'Final Battle', place: [['green', 20, 7], ['black', 19, 4], ['black', 19, 9], ['black', 14, 3], ['black', 14, 10], ['white', 10, 12], ['brown', 15, 7], ['brown', 10, 1]] }
   };
 
   var arenaCache = {};
@@ -226,8 +244,8 @@
   function getMission(n, seed) {
     if (n < 1 || n > CONFIG.missions.total) throw new Error('Mission out of range: ' + n);
     if (ACT1[n]) {
-      checkPlacement(n, n, ACT1[n].enemies);
-      return buildMission(n, n, ACT1[n].enemies, 'fixed', ACT1[n].name);
+      checkPlacement(n, ACT1[n].arena, ACT1[n].enemies);
+      return buildMission(n, ACT1[n].arena, ACT1[n].enemies, 'fixed', ACT1[n].name);
     }
     if (DERIVED[n]) {
       var d = DERIVED[n];

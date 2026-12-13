@@ -25,6 +25,9 @@
     state.wrecks.forEach(function (w) { ART.drawWreck(self.dctx, w, self.seed); });
   };
 
+  // Redraw the floor and blocks from the current walls (used after a co-op state repair).
+  Renderer.prototype.refreshArena = function (state) { this.arena = ART.renderArena(state, this.seed); };
+
   // Remember last tick positions so drawing can blend between ticks.
   Renderer.prototype.snapshot = function (state) {
     var p = {};
@@ -122,6 +125,12 @@
           a = Math.max(0.05, (CONFIG.whiteInvisibleAfter - state.clock) / 60);
         }
         ART.drawTank(ctx, t, x * T, y * T, bo, tu, t.treadDist * T, a);
+        if (t.team === 'player' && state.slots && state.slots.length > 1) {   // co-op name tags
+          var you = opts && opts.youSlot === t.slot;
+          ctx.font = '800 12px "Trebuchet MS", Verdana, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(x * T - 17, y * T - 40, 34, 15);
+          ctx.fillStyle = you ? '#9bff9b' : '#f2dfb8'; ctx.fillText(you ? 'YOU' : 'P' + (t.slot + 1), x * T, y * T - 32);
+        }
       });
       // bullets and rocket trails
       state.bullets.forEach(function (b) {

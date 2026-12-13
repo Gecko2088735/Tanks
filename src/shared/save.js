@@ -10,7 +10,7 @@
   function defaultSave() {
     return {
       version: 2,
-      options: { musicVolume: 0.6, sfxVolume: 0.8, muted: false, fullscreen: true, showFps: false, unlockAll: false },
+      options: { musicVolume: 0.6, sfxVolume: 0.8, muted: false, fullscreen: true, showFps: false, unlockAll: false, server: '' },
       progress: { fullUnlocked: false, cleared: [], bestMedal: 0, bestTanks: 0, totalTanks: 0, campaignsWon: 0 }
     };
   }
@@ -24,6 +24,7 @@
     var o = raw.options || {}, p = raw.progress || {};
     d.options.musicVolume = clamp01(o.musicVolume, d.options.musicVolume);
     d.options.sfxVolume = clamp01(o.sfxVolume, d.options.sfxVolume);
+    if (typeof o.server === 'string') d.options.server = o.server.replace(/[^A-Za-z0-9:\/._\-]/g, '').slice(0, 200);
     ['muted', 'fullscreen', 'showFps', 'unlockAll'].forEach(function (k) { if (typeof o[k] === 'boolean') d.options[k] = o[k]; });
     d.progress.fullUnlocked = p.fullUnlocked === true;
     // Saves from version 1 used the old mission numbers, so their cleared list no longer matches.

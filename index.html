@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tanks</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'; connect-src ws: wss:">
 <style>
   html, body { margin: 0; height: 100%; background: #0d0905; overflow: hidden; user-select: none; -webkit-user-select: none; }
   #stage { position: absolute; left: 50%; top: 50%; width: 1152px; height: 816px; transform-origin: 0 0; background: #2a1c10; overflow: hidden; font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif; color: #fff3d6; }
@@ -61,6 +61,12 @@
   /* PIN prompt and admin panel */
   #pinInput { display: block; margin: 12px auto 6px; width: 320px; padding: 10px 14px; font: 700 26px "Trebuchet MS", Verdana, sans-serif; letter-spacing: 4px; text-align: center; color: #fff3d6; background: #241709; border: 3px solid #7a5d3c; border-radius: 6px; outline: none; user-select: text; -webkit-user-select: text; }
   #pinInput:focus { border-color: #3a70d6; }
+  .field { display: block; margin: 8px auto; width: 460px; padding: 10px 14px; font: 700 22px "Trebuchet MS", Verdana, sans-serif; text-align: center; color: #fff3d6; background: #241709; border: 3px solid #7a5d3c; border-radius: 6px; outline: none; user-select: text; -webkit-user-select: text; }
+  .field:focus { border-color: #3a70d6; }
+  #coopCode { font-size: 64px; letter-spacing: 10px; margin: 6px 0; color: #9bff9b; font-weight: 800; }
+  #coopMsg { min-height: 28px; font-size: 20px; margin: 6px 0; color: #f2dfb8; max-width: 620px; text-align: center; }
+  #netNote { position: absolute; left: 0; right: 0; top: 58px; text-align: center; font: 800 22px "Trebuchet MS", Verdana, sans-serif; color: #ffd27a; text-shadow: 0 2px 0 #000; pointer-events: none; display: none; }
+  #netNote.show { display: block; }
   #pinMsg { height: 24px; font-size: 18px; color: #ff8a7a; }
   #adminBox { width: 980px; max-height: 740px; overflow-y: auto; padding: 18px 28px 20px; text-align: left; }
   #adminBox h2 { text-align: center; font-size: 34px; margin-bottom: 4px; }
@@ -89,6 +95,7 @@
       <div class="byline">BY SWIFTNESS</div>
       <div class="panel" style="padding:22px 30px 18px">
         <button class="btn" id="b-play">Play Campaign</button>
+        <button class="btn alt" id="b-coop">Co-op (2 Players Online)</button>
         <button class="btn alt" id="b-options">Options</button>
         <button class="btn alt" id="b-quit">Quit</button>
         <div class="stats" id="menuStats"></div>
@@ -106,6 +113,28 @@
         <button class="btn alt small" id="b-levels-back">Back</button>
       </div>
     </div>
+
+    <div class="screen" id="s-coop">
+      <div class="panel" style="padding:22px 44px">
+        <h2>CO-OP</h2>
+        <div class="sub" style="font-size:18px">Two players online. One hosts and shares the code. The other joins with it.</div>
+        <input class="field" id="coopServer" type="text" spellcheck="false" maxlength="200" placeholder="Server address (from whoever set it up)">
+        <div id="coopHostBox">
+          <button class="btn" id="b-coop-host">Host a Game</button>
+          <div class="sub" style="font-size:18px;margin-top:6px">or join a friend</div>
+          <input class="field" id="coopJoinCode" type="text" spellcheck="false" autocomplete="off" maxlength="5" placeholder="Enter the 5 letter code" style="text-transform:uppercase;letter-spacing:6px">
+          <button class="btn" id="b-coop-join">Join Game</button>
+        </div>
+        <div id="coopWaitBox" style="display:none">
+          <div class="sub" style="font-size:20px">Tell your friend this code</div>
+          <div id="coopCode">-----</div>
+        </div>
+        <div id="coopMsg"></div>
+        <button class="btn alt small" id="b-coop-back">Back</button>
+      </div>
+    </div>
+
+    <div id="netNote">Waiting for the other player...</div>
 
     <div class="screen" id="s-options">
       <div class="panel" style="padding:26px 46px">
@@ -239,9 +268,11 @@
 <script src="src/shared/sim.js"></script>
 <script src="src/shared/campaign.js"></script>
 <script src="src/shared/save.js"></script>
+<script src="src/shared/lockstep.js"></script>
 <script src="src/renderer/art.js"></script>
 <script src="src/renderer/render.js"></script>
 <script src="src/renderer/audio.js"></script>
+<script src="src/renderer/net.js"></script>
 <script src="src/renderer/app.js"></script>
 </body>
 </html>

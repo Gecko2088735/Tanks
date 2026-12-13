@@ -1,0 +1,11 @@
+# One click setup for the Tanks co-op relay on Render (free plan).
+# In Render: New, then Blueprint, pick this repo, and apply.
+services:
+  - type: web
+    name: tanks-relay
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: node relay.js
+    healthCheckPath: /health

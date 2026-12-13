@@ -2,7 +2,7 @@
    The simulation itself lives in src/shared and knows nothing about this file. */
 (function () {
   'use strict';
-  var TK = window.TK, CONFIG = TK.config, LEVELS = TK.levels, SIM = TK.sim, CAMP = TK.campaign, SAVE = TK.save, ART = TK.art, AUD = TK.audio, GEOM = TK.geom;
+  var TK = window.TK, LS = TK.lockstep, NET = TK.net, CONFIG = TK.config, LEVELS = TK.levels, SIM = TK.sim, CAMP = TK.campaign, SAVE = TK.save, ART = TK.art, AUD = TK.audio, GEOM = TK.geom;
   var W = TK.Renderer.W, H = TK.Renderer.H, T = CONFIG.tilePx, HUD = CONFIG.hudPx;
   var api = window.tanksAPI || { loadSave: function () { return null; }, writeSave: function () {}, setFullscreen: function () {}, quit: function () { window.close(); } };
   function $(id) { return document.getElementById(id); }
@@ -11,7 +11,8 @@
   var stage = $('stage'), canvas = $('game');
   var renderer = new TK.Renderer(canvas);
 
-  var screen = 'menu';         // menu, levels, options, intro, play, pause, clear, over, pin, admin
+  var screen = 'menu';         // menu, coop, levels, options, intro, play, pause, clear, over, pin, admin
+  var coop = null;             // set while two players are connected: { conn, ls, slot, role, attempt, ... }
   var run = null, sim = null, menuSim = null;
   var paused = false, introTimer = null, failTimer = null;
   var applied = false, hudMission = 1, hudLabel = 'Mission 1';
@@ -24,9 +25,9 @@
   /* ---------- helpers ---------- */
   function persist() { try { api.writeSave(save); } catch (e) { /* ignore */ } }
   function copy(o) { return JSON.parse(JSON.stringify(o)); }
-  function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(function () { t.classList.remove('show'); }, 1400); }
+  function toast(msg, ms) { var t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(function () { t.classList.remove('show'); }, ms || 1400); }
   function show(name) {
-    ['menu', 'levels', 'options', 'intro', 'pause', 'clear', 'over', 'pin', 'admin'].forEach(function (s) { $('s-' + s).classList.toggle('show', s === name); });
+    ['menu', 'coop', 'levels', 'options', 'intro', 'pause', 'clear', 'over', 'pin', 'admin'].forEach(function (s) { $('s-' + s).classList.toggle('show', s === name); });
     screen = name || 'play';
     document.body.classList.toggle('playing', screen === 'play');
     var first = name === 'pin' ? $('pinInput') : document.querySelector('#s-' + name + ' .btn:not(.ghost), #s-' + name + ' .cell:not(.locked)');
@@ -76,6 +77,7 @@
     if (e.code === 'KeyP' || e.code === 'Escape') {
       if (screen === 'play' || screen === 'pause') togglePause();
       else if (screen === 'levels') { AUD.play('back'); showAdminPanel(); }
+      else if (screen === 'coop') { AUD.play('back'); coopLeave(); }
       else if (screen === 'options') { AUD.play('back'); goMenu(); }
     }
     if (e.code === 'KeyM') { save.options.muted = !save.options.muted; applyAudioOptions(); persist(); toast(save.options.muted ? 'Sound muted' : 'Sound on'); }
@@ -85,11 +87,19 @@
   window.addEventListener('keyup', function (e) { keys[e.code] = false; });
   $('s-intro').addEventListener('click', function () { if (screen === 'intro') startPlay(); });
 
+  // The tank this computer controls (slot 0, or slot 1 for the guest in co-op).
+  function myTank() {
+    if (!sim) return null;
+    var slot = coop ? coop.slot : 0;
+    for (var i = 0; i < sim.tanks.length; i++) if (sim.tanks[i].team === 'player' && sim.tanks[i].slot === slot) return sim.tanks[i];
+    return sim.tanks[0];
+  }
+
   function buildCommand() {
     var cmd = { moveX: 0, moveY: 0, aimAngle: 0, fire: false, mine: false };
     cmd.moveX = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
     cmd.moveY = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
-    var me = sim && sim.tanks[0];
+    var me = myTank();
     if (me) cmd.aimAngle = Math.atan2((mouse.y - HUD) / T - me.y, mouse.x / T - me.x);
     cmd.fire = fireHeld || fireLatch;
     cmd.mine = !!keys.KeyB || mineLatch;
@@ -120,6 +130,7 @@
 
   /* ---------- screens ---------- */
   function goMenu() {
+    if (coop) coopClose();
     run = null; sim = null; paused = false; clearTimeout(introTimer); clearTimeout(failTimer); $('banner').classList.remove('show');
     ensureMenuScene(); updateMenu(); show('menu'); AUD.setLayers({}); AUD.startMusic('menu');
   }
@@ -196,14 +207,14 @@
     clearTimeout(failTimer); $('banner').classList.remove('show');
     paused = false;
     sim = CAMP.startMissionState(run);
-    sim.cheats = cheats;
+    if (coop) { coopNewAttempt(); sim.cheats = { god: false, freezeAI: false, rapid: false, speed: 1 }; } else sim.cheats = cheats;
     renderer.setMission(sim, run.seed + run.missionNo);
     renderer.snapshot(sim);
     applied = false; hudMission = run.missionNo;
     var mt = CAMP.missionOf(run).title; hudLabel = 'Mission ' + run.missionNo + (mt ? ': ' + mt : '');
     var remaining = sim.tanks.filter(function (t) { return t.team === 'enemy'; });
     var cnt = {}; remaining.forEach(function (t) { cnt[t.type] = (cnt[t.type] || 0) + 1; });
-    $('introMode').textContent = run.mode === 'campaign' ? 'CAMPAIGN' : 'PRACTICE';
+    $('introMode').textContent = coop ? 'CO-OP CAMPAIGN' : run.mode === 'campaign' ? 'CAMPAIGN' : 'PRACTICE';
     $('introTitle').textContent = 'Mission ' + run.missionNo;
     $('introName').textContent = CAMP.missionOf(run).title || '';
     $('introCount').textContent = 'Enemy tanks: ' + remaining.length;
@@ -221,13 +232,23 @@
   function startPlay() {
     if (screen !== 'intro') return;
     clearTimeout(introTimer);
+    if (coop && !coop.go) {   // wait until the other player is ready too
+      if (!coop.meReady) { coop.meReady = true; coopSend({ t: 'ready' }); }
+      setNote('Waiting for the other player...'); coopTryGo();
+      return;
+    }
+    setNote(null);
     show(null); screen = 'play'; document.body.classList.add('playing');
     acc = 0; AUD.startMusic('play');
   }
 
   /* ---------- pause ---------- */
   function togglePause() {
-    if (screen === 'play') { paused = true; show('pause'); screen = 'pause'; }
+    if (screen === 'play') {
+      // In co-op the game keeps running for the other player, so only the menu opens.
+      paused = !coop; show('pause'); screen = 'pause';
+      $('b-restart').style.display = coop ? 'none' : ''; $('b-admin-pause').style.display = coop ? 'none' : '';
+    }
     else if (screen === 'pause') { paused = false; show(null); screen = 'play'; document.body.classList.add('playing'); }
   }
   $('b-resume').onclick = function () { AUD.play('click'); togglePause(); };
@@ -275,22 +296,25 @@
       var mc = $('clearMedal'); mc.innerHTML = '';
       if (summary.completed) medalRow(mc, run.medal);
       var canNext = !summary.completed && (run.mode === 'campaign' || SAVE.isUnlocked(save, run.missionNo));
-      $('b-next').style.display = canNext ? 'block' : 'none';
+      $('b-next').style.display = canNext && (!coop || coop.role === 'host') ? 'block' : 'none';
+      if (coop && coop.role !== 'host' && canNext) $('clearLines').innerHTML += '<br><span class="good">Waiting for the host to start the next mission...</span>';
       show('clear');
     } else if (summary.gameOver) {
       AUD.play('gameOver'); AUD.setLayers({});
       $('overLines').innerHTML = 'Tanks destroyed: ' + run.tanksDestroyed + '<br>Reached Mission ' + run.missionNo;
       medalRow($('overMedal'), run.medal);
       $('b-over-again').textContent = run.mode === 'campaign' ? 'New Campaign' : 'Try Again';
+      $('b-over-again').style.display = coop && coop.role !== 'host' ? 'none' : 'block';
+      if (coop && coop.role !== 'host') $('overLines').innerHTML += '<br>Waiting for the host to start a new game...';
       show('over');
     } else {
       toast('Tank destroyed. Lives left: ' + run.lives);
       failTimer = setTimeout(beginMission, 700);
     }
   }
-  $('b-next').onclick = function () { AUD.play('click'); beginMission(); };
+  $('b-next').onclick = function () { AUD.play('click'); if (coop) coopSend({ t: 'next' }); beginMission(); };
   $('b-clear-menu').onclick = function () { AUD.play('back'); goMenu(); };
-  $('b-over-again').onclick = function () { AUD.play('click'); if (run && run.mode === 'practice') startPractice(run.startMission || 1); else startCampaign(); };
+  $('b-over-again').onclick = function () { AUD.play('click'); if (coop) { startCoopRun(); return; } if (run && run.mode === 'practice') startPractice(run.startMission || 1); else startCampaign(); };
   $('b-over-menu').onclick = function () { AUD.play('back'); goMenu(); };
 
   /* ---------- admin panel (home screen and pause screen only, PIN protected) ---------- */
@@ -395,7 +419,7 @@
 
   /* ---------- events to sound ---------- */
   function playEvents(events) {
-    var me = sim.tanks[0];
+    var me = myTank();
     for (var i = 0; i < events.length; i++) {
       var e = events[i];
       switch (e.type) {
@@ -442,12 +466,132 @@
     if (sim.done && screen === 'play' && !applied) endAttempt();
   }
 
+  /* ---------- co-op ---------- */
+  function setNote(text) { var n = $('netNote'); if (text) { n.textContent = text; n.classList.add('show'); } else n.classList.remove('show'); }
+  function coopMsg(text, bad) { var m = $('coopMsg'); m.textContent = text || ''; m.style.color = bad ? '#ff9a8a' : '#f2dfb8'; }
+  function coopSend(d) { if (coop && coop.conn) { d.a = coop.attempt; coop.conn.send({ t: 'g', d: d }); } }
+  function openCoop() {
+    AUD.resume();
+    $('coopServer').value = save.options.server || CONFIG.net.defaultServer || '';
+    $('coopJoinCode').value = '';
+    $('coopHostBox').style.display = ''; $('coopWaitBox').style.display = 'none';
+    $('b-coop-back').textContent = 'Back'; coopMsg('');
+    show('coop');
+  }
+  function coopClose() {
+    if (coop && coop.conn) coop.conn.close();
+    coop = null; setNote(null);
+  }
+  function coopLeave() { coopClose(); goMenu(); }
+  function coopEnd(msg) {
+    coopClose(); goMenu(); toast(msg, 5000);
+  }
+  function coopConnect(role) {
+    var url = NET.cleanUrl($('coopServer').value);
+    if (!url) { coopMsg('Type the server address first.', true); return; }
+    var code = $('coopJoinCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (role === 'guest' && code.length !== 5) { coopMsg('The code has 5 letters and numbers.', true); return; }
+    save.options.server = $('coopServer').value.trim(); persist();
+    if (coop) coopClose();
+    coop = { role: role, slot: role === 'host' ? 0 : 1, attempt: 0, go: false, meReady: false, peerReady: {}, stalled: 0, ls: null, conn: null, code: '' };
+    coopMsg('Connecting... (a sleeping free server can take up to a minute)');
+    var me = coop;
+    me.conn = NET.connect(url, {
+      open: function () { me.conn.send(role === 'host' ? { t: 'host' } : { t: 'join', code: code }); },
+      message: function (m) { if (coop === me) onCoopMessage(m); },
+      close: function (why) { if (coop === me) { if (screen === 'coop') { coop = null; coopMsg(why, true); } else coopEnd(why); } }
+    });
+  }
+  function onCoopMessage(m) {
+    if (m.t === 'hosted') {
+      coop.code = m.code; $('coopCode').textContent = m.code;
+      $('coopHostBox').style.display = 'none'; $('coopWaitBox').style.display = ''; $('b-coop-back').textContent = 'Cancel';
+      coopMsg('Waiting for your friend to join...');
+    } else if (m.t === 'peer') {
+      startCoopRun();
+    } else if (m.t === 'joined') {
+      $('coopHostBox').style.display = 'none'; $('coopWaitBox').style.display = 'none';
+      coopMsg('Joined! Waiting for the host to start...');
+    } else if (m.t === 'error') {
+      coopMsg(m.msg || 'Something went wrong.', true); coopClose();
+    } else if (m.t === 'left') {
+      coopEnd('The other player left the game.');
+    } else if (m.t === 'g' && m.d && typeof m.d === 'object') {
+      var d = m.d;
+      if (d.t === 'start' && coop.role === 'guest' && Number.isInteger(d.seed)) {
+        run = CAMP.newRun({ mode: 'campaign', seed: d.seed >>> 0, coop: true }); beginMission();
+      } else if (d.t === 'next' && coop.role === 'guest' && run) {
+        beginMission();
+      } else if (d.t === 'ready') {
+        if (Number.isInteger(d.a)) { coop.peerReady[d.a] = true; coopTryGo(); }
+      } else if ((d.t === 'in' || d.t === 'h' || d.t === 'rs' || d.t === 'st') && d.a === coop.attempt && coop.ls) {
+        coop.ls.receive(d);
+      }
+    }
+  }
+  function startCoopRun() {   // host only
+    var seed = newSeed();
+    coopSend({ t: 'start', seed: seed });
+    run = CAMP.newRun({ mode: 'campaign', seed: seed, coop: true });
+    beginMission();
+  }
+  // Called from beginMission: a fresh sync for this attempt.
+  function coopNewAttempt() {
+    coop.attempt++; coop.go = false; coop.meReady = false; coop.stalled = 0;
+    Object.keys(coop.peerReady).forEach(function (k) { if (Number(k) < coop.attempt) delete coop.peerReady[k]; });
+    var mine = coop;
+    coop.ls = new LS.Lockstep({
+      slot: coop.slot, delay: CONFIG.net.inputDelayTicks,
+      send: function (msg) { if (coop === mine) coopSend(msg); }
+    });
+  }
+  function coopTryGo() {
+    if (!coop || coop.go || !coop.meReady || !coop.peerReady[coop.attempt] || screen !== 'intro') return;
+    coop.go = true; setNote(null); startPlay();
+  }
+  function coopStep(simArg, cmds, replay) {
+    sim = simArg;
+    renderer.snapshot(sim);
+    SIM.step(sim, cmds);
+    if (replay) return;
+    renderer.fx(sim.events, sim);
+    playEvents(sim.events);
+    if (++layerCheck % 10 === 0) AUD.setLayers(aliveTypes());
+    if (sim.done && !applied && (screen === 'play' || screen === 'pause')) endAttempt();
+  }
+  var NEUTRAL_CMD = { moveX: 0, moveY: 0, aimAngle: 0, fire: false, mine: false };
+  function coopFrame(dt) {
+    acc += dt;
+    var n = 0, resyncs = coop.ls.stats.resyncs;
+    while (acc >= 1 / 60 && n < 5 && coop && coop.go && (screen === 'play' || screen === 'pause')) {
+      if (!sim.done && coop.ls.ahead(sim.tick) < CONFIG.net.inputDelayTicks + 12) {
+        coop.ls.sample(screen === 'play' ? buildCommand() : NEUTRAL_CMD);
+        fireLatch = false; mineLatch = false;
+      }
+      var before = sim.tick;
+      sim = coop.ls.pump(sim, coopStep, 2);
+      coop.stalled = (sim.tick === before && !sim.done) ? coop.stalled + 1 : 0;
+      acc -= 1 / 60; n++;
+    }
+    if (n === 5) acc = 0;
+    if (!coop) return;
+    if (coop.ls.stats.resyncs !== resyncs) { renderer.refreshArena(sim); renderer.snapshot(sim); }
+    setNote(coop.stalled > 60 ? 'Waiting for the other player...' : null);
+  }
+  $('b-coop').onclick = function () { AUD.play('click'); openCoop(); };
+  $('b-coop-host').onclick = function () { AUD.play('click'); coopConnect('host'); };
+  $('b-coop-join').onclick = function () { AUD.play('click'); coopConnect('guest'); };
+  $('b-coop-back').onclick = function () { AUD.play('back'); coopLeave(); };
+  $('coopJoinCode').addEventListener('keydown', function (e) { if (e.code === 'Enter') coopConnect('guest'); });
+
   /* ---------- main loop ---------- */
   function frame(now) {
     var dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
     fps = fps * 0.92 + (1 / Math.max(dt, 0.001)) * 0.08;
     var t = now / 1000;
-    if (screen === 'play') {
+    if (coop && coop.go && (screen === 'play' || screen === 'pause')) {
+      coopFrame(dt);
+    } else if (screen === 'play') {
       acc += dt;
       var n = 0;
       while (acc >= 1 / 60 && n < 5 && screen === 'play') {
@@ -460,11 +604,11 @@
     if (lifeFlash > 0) lifeFlash--;
     var inGame = (screen === 'play' || screen === 'pause' || screen === 'clear' || screen === 'over' || screen === 'intro' || ((screen === 'pin' || screen === 'admin') && adminFrom === 'pause')) && sim;
     if (inGame) {
-      var me = sim.tanks[0];
+      var me = myTank();
       $('ready').classList.toggle('show', screen === 'play' && sim.freeze > 0);
       renderer.draw(sim, screen === 'play' ? Math.min(1, acc * 60) : 1, {
         mouse: mouse, time: t, crosshair: screen === 'play' || screen === 'pause',
-        showFps: save.options.showFps, fps: fps, debug: debugOverlay, dim: screen !== 'play',
+        showFps: save.options.showFps, fps: fps, debug: debugOverlay, dim: screen !== 'play', youSlot: coop ? coop.slot : undefined,
         hud: { lives: run.lives, mission: hudMission, label: hudLabel, kills: run.tanksDestroyed + (applied ? 0 : sim.kills),
           nextReward: CAMP.nextReward(run), lifeFlash: lifeFlash, cheats: cheatText(),
           mines: Math.max(0, CONFIG.player.maxMines - SIM.countMines(sim, me.id)), minesMax: CONFIG.player.maxMines }
@@ -495,6 +639,7 @@
     sim: function () { return sim; }, run: function () { return run; },
     setSave: function (s) { save = SAVE.sanitize(s); updateMenu(); },
     openAdmin: openAdmin, tryPin: function (v) { $('pinInput').value = v; submitPin(); }, adminOK: function () { return adminOK; },
+    coopInfo: function () { return coop ? { slot: coop.slot, role: coop.role, attempt: coop.attempt, go: coop.go, tick: sim ? sim.tick : -1, hashes: coop.ls ? coop.ls.myHash : {}, stats: coop.ls ? coop.ls.stats : null, stalled: coop.stalled, code: coop.code } : null; },
     cheats: function () { return cheats; }, lifeBanner: showLifeBanner, adminClick: function (id) { $(id).click(); }
   };
 })();
