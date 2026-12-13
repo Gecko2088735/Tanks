@@ -473,12 +473,15 @@
   function openCoop() {
     AUD.resume();
     $('coopServer').value = save.options.server || CONFIG.net.defaultServer || '';
+    var wakeUrl = NET.cleanUrl($('coopServer').value);
+    if (wakeUrl) NET.wake(wakeUrl);   // start waking a sleeping server while the player reads the screen
     $('coopJoinCode').value = '';
     $('coopHostBox').style.display = ''; $('coopWaitBox').style.display = 'none';
     $('b-coop-back').textContent = 'Back'; coopMsg('');
     show('coop');
   }
   function coopClose() {
+    if (coop && coop.wakeTimer) clearInterval(coop.wakeTimer);
     if (coop && coop.conn) coop.conn.close();
     coop = null; setNote(null);
   }
@@ -494,12 +497,18 @@
     save.options.server = $('coopServer').value.trim(); persist();
     if (coop) coopClose();
     coop = { role: role, slot: role === 'host' ? 0 : 1, attempt: 0, go: false, meReady: false, peerReady: {}, stalled: 0, ls: null, conn: null, code: '' };
-    coopMsg('Connecting... (a sleeping free server can take up to a minute)');
-    var me = coop;
+    coopMsg('Connecting...');
+    var me = coop, waited = 0;
+    // The free server falls asleep when nobody uses it. Tell the player it is waking up.
+    me.wakeTimer = setInterval(function () {
+      if (coop !== me || screen !== 'coop') { clearInterval(me.wakeTimer); return; }
+      waited++;
+      if (waited >= 3) coopMsg('The server is waking up. This can take a minute or more, please wait... (' + waited + 's)');
+    }, 1000);
     me.conn = NET.connect(url, {
-      open: function () { me.conn.send(role === 'host' ? { t: 'host' } : { t: 'join', code: code }); },
+      open: function () { clearInterval(me.wakeTimer); me.conn.send(role === 'host' ? { t: 'host' } : { t: 'join', code: code }); },
       message: function (m) { if (coop === me) onCoopMessage(m); },
-      close: function (why) { if (coop === me) { if (screen === 'coop') { coop = null; coopMsg(why, true); } else coopEnd(why); } }
+      close: function (why) { clearInterval(me.wakeTimer); if (coop === me) { if (screen === 'coop') { coop = null; coopMsg(why, true); } else coopEnd(why); } }
     });
   }
   function onCoopMessage(m) {

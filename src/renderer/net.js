@@ -18,7 +18,8 @@
   function connect(url, handlers) {
     var ws, closed = false, opened = false, timer;
     try { ws = new WebSocket(url); } catch (e) { setTimeout(function () { handlers.close('Could not connect.'); }, 0); return { send: function () {}, close: function () {} }; }
-    timer = setTimeout(function () { if (!opened && !closed) { closed = true; try { ws.close(); } catch (e) { /* ignore */ } handlers.close('The server did not answer. If it was asleep, wait a minute and try again.'); } }, 45000);
+    // A sleeping free server can need a minute or two to wake up, so be patient.
+    timer = setTimeout(function () { if (!opened && !closed) { closed = true; try { ws.close(); } catch (e) { /* ignore */ } handlers.close('The server did not answer. Wait a minute and try again.'); } }, 150000);
     ws.onopen = function () { opened = true; clearTimeout(timer); handlers.open(); };
     ws.onmessage = function (e) { var m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m && typeof m === 'object') handlers.message(m); };
     ws.onclose = function () { clearTimeout(timer); if (!closed) { closed = true; handlers.close(opened ? 'The connection was lost.' : 'Could not connect to that server.'); } };
@@ -29,5 +30,10 @@
     };
   }
 
-  TK.net = { cleanUrl: cleanUrl, connect: connect };
+  // Poke a sleeping server awake. Fire and forget: nothing is read from the answer.
+  function wake(wsUrl) {
+    try { fetch(wsUrl.replace(/^ws/i, 'http'), { mode: 'no-cors', cache: 'no-store' }).catch(function () { /* ignore */ }); } catch (e) { /* ignore */ }
+  }
+
+  TK.net = { cleanUrl: cleanUrl, connect: connect, wake: wake };
 })();

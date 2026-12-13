@@ -12,7 +12,7 @@
     creator: 'Swiftness',
 
     // Co-op: the relay server address people use by default (they can type another one). Empty means ask.
-    net: { defaultServer: '', inputDelayTicks: 6 },
+    net: { defaultServer: 'wss://tanks-relay.onrender.com', inputDelayTicks: 6 },
 
     tickRate: 60,
     // Full grid including the dark border ring. Playable interior is (w-2) by (h-2).
