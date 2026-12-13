@@ -8,7 +8,8 @@
   var TK = isNode ? null : (window.TK = window.TK || {});
   var CONFIG = isNode ? require('./config') : TK.config;
   var RNG = isNode ? require('./rng') : TK.rng;
-  var ARENAS = (isNode ? require('./arenas') : TK.arenas).ARENAS;
+  var ARENAS_API = isNode ? require('./arenas') : TK.arenas;
+  var ARENAS = ARENAS_API.ARENAS;
 
   var GW = CONFIG.grid.w, GH = CONFIG.grid.h;
   var IW = GW - 2, IH = GH - 2;
@@ -79,39 +80,6 @@
 
   var arenaCache = {};
 
-  // The main structure is stone and never breaks: the biggest group of touching blocks in the
-  // arena (and any other group as big as it), plus any group of 10 or more. Every other group
-  // is oak, so a mine can clear it. An arena can list `soft` tiles (interior x,y pairs) that stay
-  // oak inside a stone group.
-  function markStone(walls, soft) {
-    var seen = {}, keep = {}, groups = [], biggest = 0;
-    (soft || []).forEach(function (p) { keep[(p[1] + 1) * GW + p[0] + 1] = 1; });
-    for (var i = 0; i < walls.length; i++) {
-      if (walls[i] !== 1 || seen[i]) continue;
-      var group = [i], qi = 0;
-      seen[i] = 1;
-      while (qi < group.length) {
-        var c = group[qi++], cx = c % GW, cy = (c - cx) / GW;
-        [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
-          var nx = cx + d[0], ny = cy + d[1];
-          if (nx < 0 || ny < 0 || nx >= GW || ny >= GH) return;
-          var ni = ny * GW + nx;
-          if (walls[ni] === 1 && !seen[ni]) { seen[ni] = 1; group.push(ni); }
-        });
-      }
-      groups.push(group);
-      if (group.length > biggest) biggest = group.length;
-    }
-    var stone = groups.map(function (g) { return g.length >= 3 && (g.length === biggest || g.length >= 10); });
-    // Every arena keeps some stone and some oak, so a mine can open it up but never empty it.
-    if (groups.length > 0 && stone.indexOf(true) < 0) stone = groups.map(function (g, k) { return k % 2 === 0; });
-    if (groups.length > 1 && stone.indexOf(false) < 0) stone = groups.map(function (g, k) { return k % 2 === 0 && g.length === biggest; });
-    if (groups.length > 1 && stone.indexOf(false) < 0) stone = groups.map(function (g, k) { return k % 2 === 0; });
-    groups.forEach(function (g, k) {
-      if (stone[k]) g.forEach(function (t) { if (!keep[t]) walls[t] = 3; });
-    });
-  }
-
   function parseArena(no) {
     if (arenaCache[no]) return arenaCache[no];
     var a = ARENAS[no];
@@ -127,7 +95,8 @@
     }
     put(a.blocks, 1, 'block');
     put(a.holes || [], 2, 'hole');
-    markStone(walls, a.soft);
+    var spawnList = [{ x: a.player[0] + 1.5, y: a.player[1] + 1.5 }, { x: (a.p2 || a.player)[0] + 1.5, y: (a.p2 || a.player)[1] + 1.5 }];
+    ARENAS_API.assignStone(walls, GW, GH, spawnList, (a.soft || []).map(function (q) { return (q[1] + 1) * GW + q[0] + 1; }));
     var px = a.player[0], py = a.player[1], p2 = a.p2 || [px, py + 1];
     if (walls[(py + 1) * GW + px + 1] || walls[(p2[1] + 1) * GW + p2[0] + 1]) throw new Error('Arena ' + no + ' blocks a player start');
     // Tiles a tank can walk to from the player start (4 way flood fill, interior coordinates).

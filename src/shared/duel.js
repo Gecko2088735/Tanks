@@ -8,13 +8,15 @@
   var CONFIG = isNode ? require('./config') : TK.config;
   var SIM = isNode ? require('./sim') : TK.sim;
   var AI = isNode ? require('./ai') : TK.ai;
+  var ARENAS = isNode ? require('./arenas') : TK.arenas;
 
   var IW = 22, IH = 14, GW = IW + 2, GH = IH + 2;
 
   /* ---------- maps ----------
      Each map is the top 7 rows of a 22 x 14 field. The bottom half is the top half turned
      around, so both sides get exactly the same ground. A is where the first player starts. The
-     other start is A turned around. . floor   + oak (a mine breaks it)   # stone   o pit */
+     other start is A turned around. . floor   + or # a block   o pit. Blocks near a start become
+     stone and blocks near the middle become oak, decided by assignStone. */
   var MAPS = [
     { name: 'Crossroads', rows: [
       '......++......++......',
@@ -99,6 +101,8 @@
         walls.push(c === '+' ? 1 : c === '#' ? 3 : c === 'o' ? 2 : 0);
       }
     }
+    var spawnList = [{ x: a[0] + 1.5, y: a[1] + 1.5 }, { x: IW - 1 - a[0] + 1.5, y: IH - 1 - a[1] + 1.5 }];
+    ARENAS.assignStone(walls, GW, GH, spawnList);
     var out = {
       index: index, name: m.name, w: GW, h: GH, walls: walls,
       spawns: [{ x: a[0] + 1.5, y: a[1] + 1.5 }, { x: IW - 1 - a[0] + 1.5, y: IH - 1 - a[1] + 1.5 }]

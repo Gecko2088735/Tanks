@@ -38,6 +38,34 @@
     return l.concat(l.map(function (p) { return [IW - 1 - p[0], p[1]]; }));
   }
 
+
+  // Decide which blocks are stone and which are oak by where they stand. Blocks closer to a
+  // start point than to the middle of the map are stone (a mine never clears them). Blocks
+  // nearer the middle are oak. walls is the full grid with its border ring; spawns are world
+  // positions; keep lists tile indexes that must stay oak.
+  function assignStone(walls, w, h, spawns, keep) {
+    var tiles = [], i, gx, gy;
+    for (gy = 1; gy < h - 1; gy++) {
+      for (gx = 1; gx < w - 1; gx++) {
+        i = gy * w + gx;
+        if (walls[i] !== 1 && walls[i] !== 3) continue;
+        var cx = gx + 0.5, cy = gy + 0.5, dS = 1e9;
+        spawns.forEach(function (p) { dS = Math.min(dS, Math.hypot(cx - p.x, cy - p.y)); });
+        var dC = Math.hypot(cx - w / 2, cy - h / 2);
+        tiles.push({ i: i, score: dS - dC });
+      }
+    }
+    var kept = keep || [];
+    tiles.forEach(function (t) { walls[t.i] = t.score < 0 && kept.indexOf(t.i) < 0 ? 3 : 1; });
+    // An arena always keeps a little of each kind, so mines can open it up but never empty it.
+    if (tiles.length > 2) {
+      tiles.sort(function (a, b) { return a.score - b.score; });
+      var third = Math.ceil(tiles.length / 3);
+      if (!tiles.some(function (t) { return walls[t.i] === 3; })) for (var a = 0; a < third; a++) walls[tiles[a].i] = 3;
+      if (!tiles.some(function (t) { return walls[t.i] === 1; })) for (var b = 0; b < third; b++) walls[tiles[tiles.length - 1 - b].i] = 1;
+    }
+  }
+
   var A = {};
 
   A[1] = { // training yard: four corner blocks and two long bars
@@ -154,6 +182,6 @@
     A[k].p2 = [2, 7];
   });
 
-  var api = { ARENAS: A, R: R, D: D, mv: mv, mh: mh, cat: cat, IW: IW, IH: IH };
+  var api = { assignStone: assignStone, ARENAS: A, R: R, D: D, mv: mv, mh: mh, cat: cat, IW: IW, IH: IH };
   if (isNode) module.exports = api; else TK.arenas = api;
 })();

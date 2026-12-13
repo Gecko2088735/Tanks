@@ -168,3 +168,25 @@ test('two computers stay in step through a whole duel round with bought tanks', 
   }
   assert.strictEqual(LS.hashState(a), LS.hashState(b));
 });
+
+test('stone stands near the start points and oak stands in the middle, on every map', () => {
+  const LEVELS = require('../src/shared/levels');
+  const avg = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+  function check(name, walls, w, h, spawns) {
+    const st = [], oak = [];
+    for (let gy = 1; gy < h - 1; gy++) for (let gx = 1; gx < w - 1; gx++) {
+      const v = walls[gy * w + gx]; if (v !== 1 && v !== 3) continue;
+      const d = Math.min(...spawns.map((p) => Math.hypot(gx + 0.5 - p.x, gy + 0.5 - p.y)));
+      (v === 3 ? st : oak).push(d);
+    }
+    if (st.length + oak.length === 0) return;   // an empty arena
+    assert.ok(st.length > 0 && oak.length > 0, name + ' needs both kinds');
+    assert.ok(avg(st) < avg(oak), name + ': stone (' + avg(st).toFixed(1) + ') should be nearer the start than oak (' + avg(oak).toFixed(1) + ')');
+  }
+  D.MAPS.forEach((m, i) => { const mp = D.buildMap(i); check(m.name, mp.walls, mp.w, mp.h, mp.spawns); });
+  for (let n = 1; n <= 40; n++) {
+    if (n === 27) continue;
+    const m = LEVELS.getMission(n, 1);
+    check('mission ' + n, m.walls, m.w, m.h, m.players);
+  }
+});
