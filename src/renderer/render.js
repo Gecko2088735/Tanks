@@ -128,18 +128,22 @@
         }
         // On every screen you are blue and the other player is red.
         var ys = opts && opts.youSlot, look = t;
-        if (ys !== undefined && t.type === 'player') look = { type: 'player', slot: t.slot === ys ? 0 : 1 };
+        if (ys !== undefined && t.type === 'player') look = { type: 'player', slot: opts.colorOf ? opts.colorOf(t) : t.slot === ys ? 0 : 1 };
+        if (t.type !== 'player' && SIM_HUMAN(t) && opts && opts.colorOf) look = t;
         ART.drawTank(ctx, look, x * T, y * T, bo, tu, t.treadDist * T, a);
         if (state.duel && !SIM_HUMAN(t)) {   // bought tanks wear their team color underneath
-          var myTeam = ys === 1 ? 'enemy' : 'player';
+          var myTeam = opts && opts.myTeam ? opts.myTeam : ys === 1 ? 'enemy' : 'player';
           ctx.strokeStyle = t.team === myTeam ? '#5b8cff' : '#ff6a5a'; ctx.lineWidth = 3;
           ctx.beginPath(); ctx.arc(x * T, y * T + 2, 22, 0, Math.PI * 2); ctx.stroke();
         }
         if (SIM_HUMAN(t) && state.slots && state.slots.length > 1) {   // name tags
           var you = opts && opts.youSlot === t.slot, tag = state.duel ? (you ? 'YOU' : 'OPP') : (you ? 'YOU' : 'P' + (t.slot + 1));
+          if (opts && opts.names && opts.names[t.slot]) tag = you ? 'YOU' : opts.names[t.slot];
           ctx.font = '800 12px "Trebuchet MS", Verdana, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(x * T - 17, y * T - 40, 34, 15);
-          ctx.fillStyle = you ? '#9bff9b' : state.duel ? '#ffb0a6' : '#f2dfb8'; ctx.fillText(tag, x * T, y * T - 32);
+          var tw = Math.max(34, ctx.measureText(tag).width + 10);
+          ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(x * T - tw / 2, y * T - 40, tw, 15);
+          var mine = opts && opts.teamOf && opts.teamOf(t) === 'mine';
+          ctx.fillStyle = you ? '#9bff9b' : state.duel ? (mine ? '#bcd2ff' : '#ffb0a6') : '#f2dfb8'; ctx.fillText(tag, x * T, y * T - 32);
         }
       });
       // bullets and rocket trails
@@ -219,10 +223,11 @@
     if (hud.duel) {
       var dd = hud.duel;
       ctx.textBaseline = 'middle'; font(22, 800);
-      ctx.textAlign = 'left'; ctx.fillStyle = '#9db8ff'; ctx.fillText('YOU  ' + dd.you, 20, HUD / 2 - 1);
-      ctx.textAlign = 'right'; ctx.fillStyle = '#ff9d90'; ctx.fillText(dd.opp + '  OPPONENT', W - 20, HUD / 2 - 1);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#9db8ff'; ctx.fillText((dd.teams ? 'YOUR TEAM  ' : 'YOU  ') + dd.you, 20, HUD / 2 - 1);
+      ctx.textAlign = 'right'; ctx.fillStyle = '#ff9d90'; ctx.fillText(dd.opp + (dd.teams ? '  OTHER TEAM' : '  OPPONENT'), W - 20, HUD / 2 - 1);
       ctx.textAlign = 'center'; ctx.fillStyle = '#fff3d6'; ctx.fillText('Round ' + dd.round + ' of ' + dd.rounds, W / 2, HUD / 2 - 1);
       if (o.showFps) { ctx.textAlign = 'right'; font(13); ctx.fillStyle = '#f2dfb8'; ctx.fillText(Math.round(o.fps || 0) + ' FPS', W - 190, HUD / 2 - 1); }
+      if (hud.cheats) { ctx.textAlign = 'left'; font(11, 800); ctx.fillStyle = '#ff7b6b'; ctx.fillText('ADMIN: ' + hud.cheats, 16, HUD - 7); }
       return;
     }
     // lives: little blue tanks, then a plain number when there are many

@@ -245,5 +245,32 @@
     drawTank(ctx, { type: 'player', slot: 0 }, x, y, 0, -0.4, 0, 1, size / 48);
   }
 
-  TK.art = { renderArena: renderArena, drawTank: drawTank, drawWreck: drawWreck, drawMine: drawMine, drawBullet: drawBullet, drawCrosshair: drawCrosshair, drawMedal: drawMedal, drawLifeIcon: drawLifeIcon, drawStar: drawStar, shade: shade, rr: rr, rng: rng };
+  // A single block or pit as a small picture (used for profile pictures and the map editor).
+  var tileCache = {};
+  function tileCanvas(kind) {
+    if (tileCache[kind]) return tileCache[kind];
+    var c = document.createElement('canvas'); c.width = T; c.height = T;
+    var g = c.getContext('2d'), r = rng(kind === 'oak' ? 11 : kind === 'stone' ? 22 : 33), x, y;
+    if (kind === 'oak') drawOak(g, 0, 0, r);
+    else if (kind === 'stone') drawStone(g, 0, 0, r);
+    else {   // pit: a dark hole with a lighter rim
+      g.fillStyle = '#3b352c'; g.fillRect(0, 0, T, T);
+      g.fillStyle = '#0d0b10'; g.fillRect(4, 4, T - 8, T - 8);
+      g.fillStyle = '#17141b'; for (y = 0; y < 3; y++) for (x = 0; x < 3; x++) if ((x + y) % 2 === 0) g.fillRect(6 + x * 12, 6 + y * 12, 12, 12);
+    }
+    tileCache[kind] = c; return c;
+  }
+  // avatar: { k: 'tank'|'block', id }. Draws it centered on x, y at a size in pixels.
+  function drawAvatar(ctx, avatar, x, y, size) {
+    if (avatar && avatar.k === 'block') {
+      ctx.save(); ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(tileCanvas(avatar.id), x - size / 2, y - size / 2, size, size);
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 2; ctx.strokeRect(x - size / 2, y - size / 2, size, size);
+      ctx.restore();
+    } else {
+      drawTank(ctx, { type: avatar && avatar.id || 'player', slot: 0 }, x, y, 0.35, -0.5, 0, 1, size / 48 * 0.95);
+    }
+  }
+
+  TK.art = { renderArena: renderArena, drawTank: drawTank, drawWreck: drawWreck, drawMine: drawMine, drawBullet: drawBullet, drawCrosshair: drawCrosshair, drawMedal: drawMedal, drawLifeIcon: drawLifeIcon, drawAvatar: drawAvatar, tileCanvas: tileCanvas, drawStar: drawStar, shade: shade, rr: rr, rng: rng };
 })();

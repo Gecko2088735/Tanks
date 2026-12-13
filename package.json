@@ -18,7 +18,7 @@
     "shots": "xvfb-run -a electron --no-sandbox --disable-gpu tools/autoshot-main.js",
     "dist": "electron-builder --win --x64 --publish never",
     "dist:mac": "electron-builder --mac --publish never",
-    "coopcheck": "xvfb-run -a electron --no-sandbox --disable-gpu tools/coop-check-main.js"
+    "partycheck": "xvfb-run -a electron --no-sandbox --disable-gpu tools/party-check-main.js"
   },
   "build": {
     "appId": "com.swiftness.tanks",

@@ -29,7 +29,9 @@
       medal: 0,
       gameOver: false,
       completed: false,
-      coop: !!opts.coop                          // two players online, sharing the lives
+      coop: !!opts.coop,                         // online players sharing the lives
+      slots: opts.coop ? Math.max(2, Math.min(4, opts.slots || 2)) : 1,
+      types: opts.coop && opts.types ? opts.types : null   // start tank of each player, for the pick your tank mode
     };
   }
 
@@ -46,8 +48,11 @@
 
   function startMissionState(run, opts) {
     opts = opts || {};
+    // run.slots is the number of players (1 to 4). run.types names the start tank of each slot, if chosen.
+    var n = run.coop ? Math.max(2, Math.min(4, run.slots || 2)) : 1, slots = [];
+    for (var i = 0; i < n; i++) slots.push(i);
     return SIM.createState(missionOf(run), {
-      players: run.coop ? [0, 1] : [0], killedSpawns: run.killedSpawns, seed: run.seed,
+      players: slots, playerTypes: run.coop ? run.types : undefined, killedSpawns: run.killedSpawns, seed: run.seed,
       freeze: opts.freeze
     });
   }

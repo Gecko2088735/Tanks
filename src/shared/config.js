@@ -71,7 +71,9 @@
       bodyTurn: 11,       // radians per second
       colors: [
         { body: '#2a5bd7', dark: '#16348a', light: '#6f98f5', turret: '#3f72ee' },
-        { body: '#d93a3a', dark: '#8c1c1c', light: '#f58a8a', turret: '#ee5252' }
+        { body: '#d93a3a', dark: '#8c1c1c', light: '#f58a8a', turret: '#ee5252' },
+        { body: '#e08a1e', dark: '#8a500a', light: '#f7c37a', turret: '#f09a30' },
+        { body: '#d95fa8', dark: '#8a2a66', light: '#f5a8d3', turret: '#ea78bb' }
       ]
     },
 

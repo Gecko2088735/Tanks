@@ -394,9 +394,10 @@
     state.events = [];
     if (state.done) return state;
     state.tick++;
+    commands = commands || {};
+    for (var cs in commands) if (commands[cs] && commands[cs].adm) applyAdmin(state, commands[cs].adm);
     if (state.freeze > 0) { state.freeze--; updateBlasts(state); return state; }
     state.clock++;
-    commands = commands || {};
     for (var i = 0; i < state.tanks.length; i++) {
       var t = state.tanks[i];
       if (!t.alive) continue;
@@ -431,13 +432,20 @@
     state.tanks.forEach(function (t) { if (t.team === 'enemy' && t.alive) killTank(state, t, p ? p.id : null); });
   }
 
+  // Admin actions sent through the lockstep commands in online games. Every computer applies them on the same tick.
+  function applyAdmin(state, op) {
+    if (op.k === 'kill') adminKillAll(state);
+    else if (op.k === 'spawn') { var p = G.nearestFree(state, op.x, op.y); adminSpawn(state, op.type, p.x, p.y); }
+    else if (op.k === 'cheat') state.cheats = { god: !!op.god, freezeAI: !!op.freezeAI, rapid: !!op.rapid, speed: op.speed || 1 };
+  }
+
   function cloneState(state) { return JSON.parse(JSON.stringify(state)); }
 
   var api = {
     createState: createState, step: step, cloneState: cloneState, IDLE: IDLE, makeTank: makeTank, isHuman: isHuman,
     tankById: tankById, playersAlive: playersAlive, enemiesAlive: enemiesAlive,
     countBullets: countBullets, countMines: countMines, tryFire: tryFire, tryMine: tryMine,
-    killTank: killTank, detonate: detonate, adminSpawn: adminSpawn, adminKillAll: adminKillAll
+    applyAdmin: applyAdmin, killTank: killTank, detonate: detonate, adminSpawn: adminSpawn, adminKillAll: adminKillAll
   };
   if (isNode) module.exports = api; else TK.sim = api;
 })();

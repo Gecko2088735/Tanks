@@ -66,6 +66,8 @@
   #dmapBox { width: 900px; padding: 16px 30px 12px; }
   #dmapBox .opt { width: 100%; margin: 6px 0; font-size: 22px; box-sizing: border-box; }
   #dmapBox .opt input[type=range] { width: 360px; }
+  #dmapBox .row .btn { min-width: 0; padding: 11px 30px; margin: 8px 8px 4px; }
+  #dmapBox .row .btn.ghost { padding: 6px 16px; }
   #dmapBox .opt b { min-width: 34px; text-align: right; font-size: 26px; }
   #dmaps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 10px 0 6px; }
   .mapcard { padding: 6px 6px 4px; font: 800 16px "Trebuchet MS", Verdana, sans-serif; color: #f2dfb8; background: #3a2819; border: 3px solid #241709; border-radius: 6px; cursor: pointer; transition: transform 0.12s, background-color 0.12s, border-color 0.12s; }
@@ -114,6 +116,73 @@
   #netNote { position: absolute; left: 0; right: 0; top: 58px; text-align: center; font: 800 22px "Trebuchet MS", Verdana, sans-serif; color: #ffd27a; text-shadow: 0 2px 0 #000; pointer-events: none; display: none; }
   #netNote.show { display: block; }
   #netLeaveBox { position: absolute; left: 0; right: 0; top: 102px; text-align: center; display: none; z-index: 12; pointer-events: auto; }
+
+  /* hold to confirm buttons */
+  .btn.hold { position: relative; overflow: hidden; }
+  .btn.hold .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255,255,255,0.32); pointer-events: none; }
+  .btn.hold .lab { position: relative; }
+  /* profile chip, statistics, party */
+  #b-profile { position: absolute; left: 22px; top: 20px; display: flex; align-items: center; gap: 10px; padding: 6px 16px 6px 8px; background: #4a3322; border: 3px solid #241709; border-radius: 8px; color: #fff3d6; font: 800 18px "Trebuchet MS", Verdana, sans-serif; cursor: pointer; z-index: 3; }
+  #b-profile:hover { background: #5a4129; }
+  #b-profile canvas, .avprev canvas { width: 44px; height: 44px; display: block; }
+  #avGrid { display: grid; grid-template-columns: repeat(7, 78px); gap: 8px; margin: 10px auto; justify-content: center; }
+  #avGrid .pick { padding: 6px 0; }
+  #avGrid .pick canvas { width: 54px; height: 54px; }
+  #avGrid .pick.on { border-color: #3a70d6; background: #4a3322; }
+  #avGrid .pick span { display: block; font-size: 12px; color: #cfae78; }
+  #statBox { width: 940px; padding: 16px 30px 14px; }
+  #statGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; text-align: center; }
+  .stat { background: #3a2819; border-radius: 6px; padding: 8px 4px; }
+  .stat b { display: block; font-size: 26px; color: #fff3d6; }
+  .stat span { font-size: 13px; letter-spacing: 1px; color: #cfae78; }
+  #statTypes { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; min-height: 56px; margin: 4px 0; }
+  #statTypes div { position: relative; text-align: center; font-size: 15px; font-weight: 800; }
+  #statTypes canvas { width: 40px; height: 40px; display: block; margin: 0 auto; }
+  #statHist { text-align: left; max-height: 120px; overflow-y: auto; font-size: 16px; background: #2c1d10; border-radius: 6px; padding: 6px 12px; }
+  #statHist div { padding: 2px 0; color: #f2dfb8; }
+  #partyBox { width: 1000px; padding: 18px 30px 16px; }
+  #partyCode { font-size: 38px; letter-spacing: 8px; color: #9bff9b; font-weight: 800; margin: 0 0 6px; }
+  #partyRoster { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 8px 0; }
+  .pcard { background: #3a2819; border: 3px solid #241709; border-radius: 8px; padding: 10px 6px 8px; min-height: 196px; }
+  .pcard.me { border-color: #3a70d6; }
+  .pcard.empty { opacity: 0.4; display: flex; align-items: center; justify-content: center; font-size: 18px; color: #a89270; }
+  .pcard canvas { width: 64px; height: 64px; display: block; margin: 0 auto 4px; }
+  .pcard .nm { font-size: 20px; font-weight: 800; word-break: break-all; }
+  .pcard .bd { font-size: 12px; letter-spacing: 2px; color: #f2c230; min-height: 16px; font-weight: 800; }
+  .pcard .abtn { display: block; width: 92%; margin: 4px auto 0; font-size: 13px; padding: 4px 4px; border-bottom-width: 3px; }
+  .pcard .team { display: flex; justify-content: center; gap: 4px; margin-top: 4px; }
+  .pcard .team button { font: 800 13px "Trebuchet MS", Verdana, sans-serif; padding: 3px 12px; border: 0; border-radius: 4px; background: #241709; color: #cfae78; cursor: pointer; }
+  .pcard .team button.on.a { background: #2a5bd7; color: #fff; }
+  .pcard .team button.on.b { background: #d93a3a; color: #fff; }
+  #partyMsg { min-height: 26px; font-size: 19px; margin: 4px 0; color: #f2dfb8; }
+  #partyProposal { display: none; background: #2c1d10; border: 3px solid #f2c230; border-radius: 8px; padding: 8px 14px; margin: 6px 0; font-size: 20px; }
+  #partyProposal.show { display: block; }
+  #partyBox .btn { display: inline-block; min-width: 0; margin: 6px 8px; padding: 10px 24px; font-size: 22px; }
+  #gameList { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 18px; margin: 6px 0; }
+  #gameList .btn { width: 100%; box-sizing: border-box; margin: 6px 0; min-width: 0; font-size: 22px; }
+  #gameList .btn .sub { font-size: 13px; font-weight: 600; letter-spacing: 0; }
+  #tankBox { width: 980px; padding: 16px 26px 14px; }
+  .trow { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .trow .who { width: 170px; text-align: left; font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .trow .who canvas { width: 36px; height: 36px; }
+  .trow .pick { padding: 4px 0 2px; width: 62px; }
+  .trow .pick canvas { width: 44px; height: 44px; }
+  .trow .pick.on { border-color: #3a70d6; background: #4a3322; }
+  .pagebar { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 6px 0 0; font-size: 20px; font-weight: 800; }
+  .pagebar .abtn { font-size: 22px; padding: 4px 18px; }
+  #edBox { width: 1090px; padding: 12px 18px 12px; }
+  #edMain { display: flex; gap: 16px; align-items: flex-start; justify-content: center; }
+  #edCanvas { border: 4px solid #241709; border-radius: 4px; cursor: crosshair; width: 770px; height: 490px; image-rendering: pixelated; }
+  #edSide { width: 240px; text-align: left; }
+  #edTools { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  #edTools .abtn { font-size: 15px; padding: 7px 4px; }
+  #edTools .abtn.on { background: #3a70d6; border-bottom-color: #1c3f8e; }
+  #edTanks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 6px 0; }
+  #edTanks .pick { padding: 2px 0 0; border-bottom-width: 3px; font-size: 12px; }
+  #edTanks .pick canvas { width: 32px; height: 32px; }
+  #edTanks .pick.on { border-color: #3a70d6; background: #4a3322; }
+  #edSide h3 { margin: 8px 0 4px; font-size: 14px; letter-spacing: 2px; color: #e0c288; }
+  #edNote { font-size: 13px; color: #cfae78; min-height: 34px; }
   #pinMsg { height: 24px; font-size: 18px; color: #ff8a7a; }
   #adminBox { width: 980px; max-height: 740px; overflow-y: auto; padding: 18px 28px 20px; text-align: left; }
   #adminBox h2 { text-align: center; font-size: 34px; margin-bottom: 4px; }
@@ -138,14 +207,15 @@
     <div id="ready">GET READY</div>
 
     <div class="screen" id="s-menu">
+      <button id="b-profile" title="Your profile"><canvas id="chipAv" width="88" height="88"></canvas><span id="chipName">Player</span></button>
       <h1 class="title">TANKS</h1>
       <div class="byline">BY SWIFTNESS</div>
       <div class="panel" style="padding:22px 30px 18px">
         <button class="btn" id="b-play">Play Levels</button>
         <button class="btn alt" id="b-coop">Online</button>
         <button class="btn alt" id="b-options">Options</button>
-        <button class="btn alt" id="b-quit">Quit</button>
-        <div class="stats" id="menuStats"></div>
+        <button class="btn alt" id="b-stats">Statistics</button>
+        <button class="btn alt hold" id="b-quit"><span class="fill"></span><span class="lab">Quit</span></button>
         <button class="btn ghost" id="b-admin-menu">ADMIN</button>
       </div>
       <div id="menuHint">WASD or arrows to move  |  Mouse to aim  |  Click to fire  |  B to drop a mine  |  P or Esc to pause  |  M to mute</div>
@@ -161,50 +231,74 @@
       </div>
     </div>
 
+    <div class="screen" id="s-profile">
+      <div class="panel" style="padding:22px 40px">
+        <h2>YOUR PROFILE</h2>
+        <div class="sub" style="font-size:18px">Name (other players see this)</div>
+        <input class="field" id="pfName" type="text" spellcheck="false" autocomplete="off" maxlength="14" placeholder="Player" style="width:320px">
+        <div class="sub" style="font-size:18px;margin-top:8px">Picture</div>
+        <div id="avGrid"></div>
+        <div class="row"><button class="btn small" id="b-pf-save">Save</button><button class="btn alt small" id="b-pf-back">Back</button></div>
+      </div>
+    </div>
+
+    <div class="screen" id="s-stats">
+      <div class="panel" id="statBox">
+        <h2 style="font-size:34px;margin-bottom:6px">STATISTICS</h2>
+        <div class="seg" id="stTabs"><button data-v="solo">Solo</button><button data-v="multi">Multiplayer</button></div>
+        <div id="statGrid"></div>
+        <div class="sub" style="font-size:15px;letter-spacing:3px;margin-top:4px">TANKS DESTROYED BY TYPE</div>
+        <div id="statTypes"></div>
+        <div class="sub" style="font-size:15px;letter-spacing:3px;margin:6px 0 2px">RECENT GAMES</div>
+        <div id="statHist"></div>
+        <button class="btn alt small" id="b-st-back" style="margin-top:10px">Back</button>
+      </div>
+    </div>
+
     <div class="screen" id="s-coop">
       <div class="panel" style="padding:22px 44px">
-        <h2 id="coopTitle">CO-OP</h2>
+        <h2>ONLINE PARTY</h2>
         <input class="field" id="coopServer" type="text" spellcheck="false" maxlength="200" placeholder="Server address (from whoever set it up)">
         <div id="coopHostBox">
-          <button class="btn" id="b-coop-host">Host a Game</button>
+          <button class="btn" id="b-coop-host">Create a Party</button>
           <div class="sub" style="font-size:18px;margin-top:6px">or</div>
           <input class="field" id="coopJoinCode" type="text" spellcheck="false" autocomplete="off" maxlength="5" placeholder="Enter the 5 letter code" style="text-transform:uppercase;letter-spacing:6px">
-          <button class="btn" id="b-coop-join">Join Game</button>
-        </div>
-        <div id="coopWaitBox" style="display:none">
-          <div class="sub" style="font-size:20px">Share this code</div>
-          <div id="coopCode">-----</div>
+          <button class="btn" id="b-coop-join">Join a Party</button>
         </div>
         <div id="coopMsg"></div>
         <button class="btn alt small" id="b-coop-back">Back</button>
       </div>
     </div>
 
-    <div class="screen" id="s-online">
-      <div class="panel" style="padding:26px 44px">
-        <h2>ONLINE</h2>
-        <button class="btn" id="b-on-coop">Co-op</button>
-        <button class="btn" id="b-on-duel">1v1</button>
-        <button class="btn alt" id="b-on-back">Back</button>
+    <div class="screen" id="s-party">
+      <div class="panel" id="partyBox">
+        <div class="sub" style="font-size:15px;letter-spacing:4px">PARTY CODE</div>
+        <div id="partyCode">-----</div>
+        <div id="partyRoster"></div>
+        <div id="partyProposal"></div>
+        <div id="partyMsg"></div>
+        <div class="row" style="flex-wrap:wrap">
+          <button class="btn" id="b-party-choose">Choose Game</button>
+          <button class="btn alt" id="b-party-profile">My Profile</button>
+          <button class="btn alt" id="b-party-leave">Leave Party</button>
+        </div>
       </div>
     </div>
 
-    <div class="screen" id="s-dmode">
-      <div class="panel" style="padding:26px 44px">
-        <h2>GAME MODE</h2>
-        <button class="btn" data-mode="classic">Classic 1v1</button>
-        <button class="btn" data-mode="points1">Points: One Pick</button>
-        <button class="btn" data-mode="pointsN">Points: Every Round</button>
-        <button class="btn" data-mode="custom">Custom</button>
-        <button class="btn alt small" id="b-dmode-party">Leave Party</button>
+    <div class="screen" id="s-pgame">
+      <div class="panel" style="padding:22px 36px;width:840px">
+        <h2>CHOOSE A GAME</h2>
+        <div id="gameList"></div>
+        <button class="btn alt small" id="b-pgame-back">Back</button>
       </div>
     </div>
 
-    <div class="screen" id="s-dwait">
-      <div class="panel" style="padding:26px 44px">
-        <h2 id="dwaitTitle">PLEASE WAIT</h2>
-        <div id="dwaitText" class="sub" style="font-size:22px;margin:6px 0 14px"></div>
-        <button class="btn alt small" id="b-dwait-party">Leave Party</button>
+    <div class="screen" id="s-ptank">
+      <div class="panel" id="tankBox">
+        <h2 style="font-size:34px;margin-bottom:4px">PICK EVERYONE'S START TANK</h2>
+        <div class="sub" style="font-size:16px;margin-bottom:6px">Co-op levels, but each player starts as the tank you pick.</div>
+        <div id="tankRows"></div>
+        <div class="row"><button class="btn" id="b-ptank-go">Start</button><button class="btn alt" id="b-ptank-back">Back</button></div>
       </div>
     </div>
 
@@ -215,7 +309,31 @@
         <div class="opt" id="dm-draft-row"><span>Pick tanks</span><div class="seg" id="dm-draft"><button data-v="off">Off</button><button data-v="once">Once</button><button data-v="every">Every round</button></div></div>
         <div class="opt" id="dm-mines-row"><span>Mines</span><div class="seg" id="dm-mines"><button data-v="1">On</button><button data-v="0">Off</button></div></div>
         <div id="dmaps"></div>
-        <div class="row"><button class="btn" id="b-dmap-go">Start</button><button class="btn alt" id="b-dmap-back">Back</button></div>
+        <div class="pagebar"><button class="abtn" id="b-dm-prev">&lt;</button><span id="dm-page">Page 1 of 4</span><button class="abtn" id="b-dm-next">&gt;</button></div>
+        <div class="row" style="align-items:center;flex-wrap:wrap">
+          <button class="btn" id="b-dmap-go">Start</button>
+          <button class="btn alt" id="b-dm-editor">Map Editor</button>
+          <button class="btn alt" id="b-dmap-back">Back</button>
+          <button class="btn ghost" id="b-dm-admin">ADMIN</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="screen" id="s-editor">
+      <div class="panel" id="edBox">
+        <div id="edMain">
+          <canvas id="edCanvas" width="704" height="448"></canvas>
+          <div id="edSide">
+            <h3>DRAW</h3>
+            <div id="edTools"></div>
+            <h3>TANKS (CLICK THE MAP TO PLACE)</h3>
+            <div id="edTanks"></div>
+            <div class="seg" id="edSideSeg"><button data-v="0">Start 1 side</button><button data-v="1">Start 2 side</button></div>
+            <div id="edNote"></div>
+            <button class="abtn" id="b-ed-blank">Blank map</button>
+          </div>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="btn small" id="b-ed-done">Use This Map</button><button class="btn alt small" id="b-ed-cancel">Cancel</button></div>
       </div>
     </div>
 
@@ -236,8 +354,7 @@
         <div class="big" id="ds-score"></div>
         <div id="ds-btns">
           <button class="btn" id="b-ds-rematch">Rematch</button>
-          <button class="btn alt" id="b-ds-game">Leave Game</button>
-          <button class="btn alt" id="b-ds-party">Leave Party</button>
+          <button class="btn alt" id="b-ds-party">Back to Party</button>
         </div>
       </div>
     </div>
@@ -274,10 +391,9 @@
         <h2>PAUSED</h2>
         <button class="btn" id="b-resume">Resume</button>
         <button class="btn alt" id="b-restart">Start Over</button>
-        <button class="btn alt" id="b-pause-quit">Quit to Menu</button>
+        <button class="btn alt hold" id="b-pause-quit"><span class="fill"></span><span class="lab">Quit to Menu</span></button>
         <button class="btn ghost" id="b-admin-pause">ADMIN</button>
-        <button class="btn" id="b-dp-game">Leave Game</button>
-        <button class="btn alt" id="b-dp-party">Leave Party</button>
+        <button class="btn alt hold" id="b-dp-party"><span class="fill"></span><span class="lab">Back to Party</span></button>
       </div>
     </div>
 
@@ -315,7 +431,7 @@
       <div class="panel" id="adminBox">
         <h2>ADMIN PANEL</h2>
         <div class="anote" style="text-align:center">Runs that use cheats never change your best medal or best run.</div>
-        <div class="asec">
+        <div class="asec" id="a-sec-missions">
           <h3>MISSIONS</h3>
           <div class="agrid">
             <label><input type="checkbox" id="a-unlock"> Unlock all missions</label>
@@ -327,7 +443,7 @@
           </div>
           <div class="anote" id="a-jumpnote">From the home screen this starts a practice run at that mission. From the pause screen it moves your run there.</div>
         </div>
-        <div class="asec" data-needs-run-sec>
+        <div class="asec" data-run-sec>
           <h3>RUN</h3>
           <div class="agrid">
             <span>Lives</span><input type="number" id="a-lives" min="1" max="99" value="3"><button class="abtn" id="a-lives-set">Set</button>
@@ -379,6 +495,8 @@
 <script src="src/shared/ai.js"></script>
 <script src="src/shared/sim.js"></script>
 <script src="src/shared/campaign.js"></script>
+<script src="src/shared/party.js"></script>
+<script src="src/shared/stats.js"></script>
 <script src="src/shared/save.js"></script>
 <script src="src/shared/lockstep.js"></script>
 <script src="src/shared/duelmaps.js"></script>

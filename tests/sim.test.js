@@ -421,3 +421,22 @@ test('fast bullets never cross a wall, even at corners', () => {
   }
   assert.strictEqual(crossings, 0);
 });
+
+test('admin actions that ride along with a command: kill all, spawn and cheats', () => {
+  const LV = require('../src/shared/levels');
+  const st = SIM.createState(LV.getMission(10, 1), { players: [0, 1], seed: 4, freeze: 0 });
+  const n0 = st.tanks.length;
+  SIM.step(st, { 1: { moveX: 0, moveY: 0, aimAngle: 0, fire: false, mine: false, adm: { k: 'spawn', type: 'red', x: 12, y: 8 } } });
+  assert.strictEqual(st.tanks.length, n0 + 1); assert.strictEqual(st.tanks[st.tanks.length - 1].type, 'red');
+  SIM.step(st, { 0: { adm: { k: 'cheat', god: true, rapid: true, freezeAI: false, speed: 2 } } });
+  assert.deepStrictEqual([st.cheats.god, st.cheats.rapid, st.cheats.speed], [true, true, 2]);
+  SIM.step(st, { 0: { adm: { k: 'kill' } } });
+  assert.strictEqual(SIM.enemiesAlive(st), 0);
+});
+test('the lockstep command keeps a clean admin action and drops junk', () => {
+  const LSM = require('../src/shared/lockstep');
+  assert.deepStrictEqual(LSM.cleanCmd({ adm: { k: 'kill', evil: 1 } }).adm, { k: 'kill' });
+  assert.strictEqual(LSM.cleanCmd({ adm: { k: 'spawn', type: 'nope' } }).adm, undefined);
+  assert.strictEqual(LSM.cleanCmd({ adm: 'x' }).adm, undefined);
+  assert.strictEqual(LSM.cleanCmd({ adm: { k: 'cheat', speed: 99 } }).adm.speed, 1);
+});

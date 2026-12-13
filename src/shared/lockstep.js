@@ -21,13 +21,31 @@
   function hashState(sim) {
     return fnv(JSON.stringify(sim, function (k, v) { return (k === 'events' || k === 'cheats') ? undefined : v; }));
   }
+  // An admin action rides along with a player's command, so every computer applies it on the same tick.
+  var ADM_TYPES = ['brown', 'grey', 'teal', 'yellow', 'red', 'green', 'purple', 'white', 'black'];
+  function cleanAdm(a) {
+    if (!a || typeof a !== 'object') return undefined;
+    if (a.k === 'kill') return { k: 'kill' };
+    if (a.k === 'spawn' && ADM_TYPES.indexOf(a.type) >= 0) {
+      var x = Number(a.x), y = Number(a.y);
+      return { k: 'spawn', type: a.type, x: isFinite(x) ? Math.round(x * 100) / 100 : 1, y: isFinite(y) ? Math.round(y * 100) / 100 : 1 };
+    }
+    if (a.k === 'cheat') {
+      var sp = Number(a.speed);
+      return { k: 'cheat', god: !!a.god, rapid: !!a.rapid, freezeAI: !!a.freezeAI, speed: sp === 1.5 || sp === 2 || sp === 3 ? sp : 1 };
+    }
+    return undefined;
+  }
   function cleanCmd(c) {
     c = c || NEUTRAL;
     var a = Number(c.aimAngle);
-    return {
+    var out = {
       moveX: Math.max(-1, Math.min(1, Number(c.moveX) || 0)), moveY: Math.max(-1, Math.min(1, Number(c.moveY) || 0)),
       aimAngle: isFinite(a) ? Math.round(a * 1000) / 1000 : 0, fire: !!c.fire, mine: !!c.mine
     };
+    var adm = cleanAdm(c.adm);
+    if (adm) out.adm = adm;
+    return out;
   }
 
   // opts: slot (this player, 0 is the host and keeps the master copy), slots (how many players, 2 to 4),

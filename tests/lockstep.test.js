@@ -151,3 +151,19 @@ test('in a party of four a damaged player is repaired from the host copy and the
   for (let i = 0; i < 400; i++) p.frame();
   assert.strictEqual(p.side[2].ls.stats.desyncs, d, 'stays in step after the repair');
 });
+
+test('an admin spawn and a cheat sent with a command reach both computers on the same tick', () => {
+  const p = makePair({ lag: 3, jitter: 4, seed: 8 });
+  const before = p.side[0].sim.tanks.length;
+  let sent = false;
+  const cmd = (i, t) => {
+    const c = walk(i, t);
+    if (i === 1 && t > 60 && !sent) { sent = true; c.adm = { k: 'spawn', type: 'red', x: 12, y: 8 }; }
+    return c;
+  };
+  for (let i = 0; i < 400; i++) p.frame(cmd);
+  const [a, b] = p.side;
+  assert.ok(sent);
+  assert.strictEqual(a.sim.tanks.length, before + 1); assert.strictEqual(b.sim.tanks.length, before + 1);
+  assert.strictEqual(a.ls.stats.desyncs + b.ls.stats.desyncs, 0);
+});

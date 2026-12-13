@@ -6,12 +6,16 @@
   var TK = isNode ? null : (window.TK = window.TK || {});
   var CONFIG = isNode ? require('./config') : TK.config;
   var CAMP = isNode ? require('./campaign') : TK.campaign;
+  var STATS = isNode ? require('./stats') : TK.stats;
+  var PARTY = isNode ? require('./party') : TK.party;
 
   function defaultSave() {
     return {
       version: 2,
       options: { musicVolume: 0.6, sfxVolume: 0.8, muted: false, fullscreen: true, showFps: false, fpsCap: 60, unlockAll: false, server: '' },
-      progress: { fullUnlocked: false, cleared: [], bestMedal: 0, bestTanks: 0, totalTanks: 0, campaignsWon: 0 }
+      progress: { fullUnlocked: false, cleared: [], bestMedal: 0, bestTanks: 0, totalTanks: 0, campaignsWon: 0 },
+      profile: { name: '', avatar: { k: 'tank', id: 'player' } },   // shown to other players, kept for good
+      stats: STATS.defaultStats()
     };
   }
 
@@ -36,6 +40,9 @@
       if (typeof p[k] === 'number' && isFinite(p[k]) && p[k] >= 0) d.progress[k] = Math.floor(p[k]);
     });
     d.progress.bestMedal = Math.min(d.progress.bestMedal, CONFIG.medals.length);
+    var pr = raw.profile || {};
+    d.profile = { name: typeof pr.name === 'string' ? PARTY.cleanName(pr.name, '') : '', avatar: PARTY.cleanAvatar(pr.avatar) };
+    d.stats = STATS.sanitize(raw.stats);
     return d;
   }
 
