@@ -62,16 +62,18 @@
   });
   window.addEventListener('mouseup', function (e) { if (e.button === 0) fireHeld = false; });
   window.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  window.addEventListener('blur', function () { keys = {}; fireHeld = false; if (screen === 'play' && !paused) togglePause(); });
+  window.addEventListener('blur', function () { keys = {}; fireHeld = false; if (screen === 'play' && !paused && !coop) togglePause(); });
 
   window.addEventListener('keydown', function (e) {
     AUD.resume();
-    var typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') && e.target.type !== 'checkbox';
+    var typing = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') && e.target.type !== 'checkbox' && e.target.type !== 'range';
     if (screen === 'pin') {
       if (e.code === 'Enter') submitPin(); else if (e.code === 'Escape') closeAdmin();
       return;
     }
     if (screen === 'admin') { if (e.code === 'Escape' && !typing) closeAdmin(); return; }
+    // Typing in a box (the join code, a name) must never trigger game keys like P or M.
+    if (typing && e.code !== 'Escape') return;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].indexOf(e.code) >= 0) e.preventDefault();
     if (e.repeat) { keys[e.code] = true; return; }
     keys[e.code] = true;
@@ -499,6 +501,7 @@
     show('coop');
   }
   function coopClose() {
+    $('netLeaveBox').style.display = 'none';
     if (coop && coop.wakeTimer) clearInterval(coop.wakeTimer);
     if (coop && coop.conn) coop.conn.close();
     coop = null; setNote(null);
@@ -608,8 +611,12 @@
     if (n === 5) acc = 0;
     if (!coop) return;
     if (coop.ls.stats.resyncs !== resyncs) { renderer.refreshArena(sim); renderer.snapshot(sim); }
-    setNote(coop.stalled > 60 ? 'Waiting for the other player...' : null);
+    coop.stallSec = coop.stalled > 0 ? (coop.stallSec || 0) + dt : 0;
+    setNote(coop.stallSec > 1 ? 'Waiting for the other player...' : null);
+    $('netLeaveBox').style.display = coop.stallSec >= 10 ? 'block' : 'none';
   }
+  $('b-net-leave').onclick = function () { AUD.play('back'); leaveToParty(); };
+  function leaveToParty() { coopLeave(); }
   $('b-coop').onclick = function () { AUD.play('click'); AUD.resume(); show('online'); };
   $('b-on-coop').onclick = function () { AUD.play('click'); lobbyKind = 'coop'; openCoop(); };
   $('b-on-duel').onclick = function () { AUD.play('click'); lobbyKind = 'duel'; openCoop(); };
@@ -809,11 +816,12 @@
   $('b-dp-party').onclick = function () { AUD.play('back'); duelLeaveParty(); };
 
   /* ---------- main loop ---------- */
-  function frame(now) {
-    if (save.options.fpsCap === 30 && now - lastT < 29) { requestAnimationFrame(frame); return; }
+  // Frame rate limiter: draws only when the next frame is due (0 means as fast as the screen goes).
+  var capDue = 0;
+  // Moves the game forward by the real time that passed. It does not draw, so it can also run
+  // while the window is hidden or minimized, and the other players never have to wait for us.
+  function advance(now) {
     var dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
-    fps = fps * 0.92 + (1 / Math.max(dt, 0.001)) * 0.08;
-    var t = now / 1000;
     if (coop && coop.go && (screen === 'play' || screen === 'pause')) {
       coopFrame(dt);
     } else if (screen === 'play') {
@@ -826,6 +834,21 @@
       }
       if (n === 5) acc = 0;
     }
+    return dt;
+  }
+  // When the window is hidden the browser stops calling frame(), so a timer keeps online games running.
+  setInterval(function () { if (document.hidden && coop && coop.go) advance(performance.now()); }, 16);
+  function frame(now) {
+    var cap = save.options.fpsCap;
+    if (cap > 0) {
+      var period = 1000 / cap;
+      if (now + 1 < capDue) { requestAnimationFrame(frame); return; }
+      capDue = (now - capDue > period) ? now + period : capDue + period;
+    }
+    var gap = Math.max(0.001, (now - lastT) / 1000);
+    fps = fps * 0.92 + (1 / gap) * 0.08;
+    var dt = advance(now);
+    var t = now / 1000;
     if (lifeFlash > 0) lifeFlash--;
     var inGame = (screen === 'play' || screen === 'dscore' || screen === 'pause' || screen === 'clear' || screen === 'over' || screen === 'intro' || ((screen === 'pin' || screen === 'admin') && adminFrom === 'pause')) && sim;
     if (inGame) {
@@ -847,6 +870,39 @@
   }
 
   /* ---------- boot ---------- */
+  // The first rounds used to stutter while the browser compiled the game code. Playing a short
+  // hidden round at startup gets that out of the way before anyone sees the menu.
+  // It runs in small slices on a hidden canvas after the menu is up, and stops the moment a game starts.
+  var warmMs = 0;
+  function warmUp() {
+    var t0 = performance.now(), ws, wr, i = 0, n = 0, phase = 0;
+    try {
+      ws = SIM.createState(LEVELS.getMission(111, 1), { freeze: 0, seed: 7 });
+      ws.cheats = { god: true, freezeAI: false, rapid: true, speed: 1 };
+      wr = new TK.Renderer(document.createElement('canvas'));
+      wr.setMission(ws, 3); wr.snapshot(ws);
+    } catch (e) { return; }
+    function slice() {
+      if (screen !== 'menu') return;
+      var s0 = performance.now();
+      try {
+        while (performance.now() - s0 < 12) {
+          if (phase === 0) {
+            wr.snapshot(ws);
+            SIM.step(ws, { 0: { moveX: Math.sin(i / 20), moveY: Math.cos(i / 30), aimAngle: i / 10, fire: i % 5 === 0, mine: i % 40 === 0 } });
+            wr.fx(ws.events, ws);
+            if (i % 3 === 0) wr.draw(ws, 0.5, { time: i / 60, crosshair: true, mouse: mouse, hud: { lives: 3, mission: 1, label: 'Mission 1', kills: 0, nextReward: 0, lifeFlash: 0, cheats: '', mines: 0, minesMax: 2 } });
+            if (++i >= 300) phase = 1;
+          } else {
+            LEVELS.getMission(++n, 1);
+            if (n >= CONFIG.missions.total) { warmMs = performance.now() - t0; return; }
+          }
+        }
+      } catch (e) { return; }
+      setTimeout(slice, 8);
+    }
+    setTimeout(slice, 400);
+  }
   applyAudioOptions();
   loadOptionsUi();
   ensureMenuScene();
@@ -854,6 +910,7 @@
   show('menu');
   AUD.init(); AUD.startMusic('menu');
   requestAnimationFrame(frame);
+  warmUp();
 
   // Debug hooks used by the automated screenshot tool and tests.
   window.__tanksDebug = {
@@ -864,6 +921,7 @@
     sim: function () { return sim; }, run: function () { return run; },
     setSave: function (s) { save = SAVE.sanitize(s); updateMenu(); },
     openAdmin: openAdmin, tryPin: function (v) { $('pinInput').value = v; submitPin(); }, adminOK: function () { return adminOK; },
+    warmMs: function () { return warmMs; },
     duelInfo: function () { return duel ? { setup: duel.setup, match: duel.match, counter: duel.counter, final: duel.final } : null; },
     coopInfo: function () { return coop ? { slot: coop.slot, role: coop.role, attempt: coop.attempt, go: coop.go, tick: sim ? sim.tick : -1, hashes: coop.ls ? coop.ls.myHash : {}, stats: coop.ls ? coop.ls.stats : null, stalled: coop.stalled, code: coop.code } : null; },
     cheats: function () { return cheats; }, lifeBanner: showLifeBanner, adminClick: function (id) { $(id).click(); }

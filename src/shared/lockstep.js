@@ -30,9 +30,10 @@
     };
   }
 
-  // opts: slot (0 host, 1 guest), delay (ticks), send(msg), onDesync(info), onResync(tick)
+  // opts: slot (this player, 0 is the host and keeps the master copy), slots (how many players, 2 to 4),
+  // delay (ticks), send(msg, toSlot) where toSlot is optional, onDesync(info)
   function Lockstep(opts) {
-    this.slot = opts.slot; this.host = opts.slot === 0;
+    this.slot = opts.slot; this.host = opts.slot === 0; this.n = opts.slots || 2;
     this.delay = opts.delay == null ? 6 : opts.delay;
     this.send = opts.send || function () {};
     this.onDesync = opts.onDesync || function () {};
@@ -40,11 +41,12 @@
     this.reset();
   }
   Lockstep.prototype.reset = function () {
-    this.inputs = [{}, {}];        // slot -> tick -> command
+    this.inputs = []; this.peerHash = [];
+    for (var s = 0; s < this.n; s++) { this.inputs.push({}); this.peerHash.push({}); }
     this.localTick = 0;            // next tick this side will give a command for
-    this.myHash = {}; this.peerHash = {}; this.snaps = {}; this.sentState = {};
+    this.myHash = {}; this.snaps = {}; this.sentState = {};
     this.pendingState = null;
-    for (var k = 0; k < this.delay; k++) { this.inputs[0][k] = cleanCmd(NEUTRAL); this.inputs[1][k] = cleanCmd(NEUTRAL); }
+    for (var k = 0; k < this.delay; k++) for (var q = 0; q < this.n; q++) this.inputs[q][k] = cleanCmd(NEUTRAL);
     this.localTick = this.delay;
   };
 
@@ -59,11 +61,15 @@
     return k;
   };
 
-  // Commands for a tick if both players' commands are known, else null.
+  // Commands for a tick if every player's commands are known, else null.
   Lockstep.prototype.cmdsFor = function (tick) {
-    var a = this.inputs[0][tick], b = this.inputs[1][tick];
-    if (!a || !b) return null;
-    return { 0: a, 1: b };
+    var out = {};
+    for (var s = 0; s < this.n; s++) {
+      var c = this.inputs[s][tick];
+      if (!c) return null;
+      out[s] = c;
+    }
+    return out;
   };
 
   // Call after the sim has stepped. Sends a state hash on check ticks.
@@ -75,50 +81,57 @@
       this.myHash[tick] = h;
       if (this.host) { this.snaps[tick] = JSON.stringify(sim, function (k, v) { return k === 'events' ? undefined : v; }); }
       this.send({ t: 'h', k: tick, h: h });
-      this.compare(tick);
-      var old = tick - 5 * HASH_EVERY;
-      [this.myHash, this.peerHash, this.snaps, this.sentState].forEach(function (m) { Object.keys(m).forEach(function (kk) { if (Number(kk) <= old) delete m[kk]; }); });
+      for (var s = 0; s < this.n; s++) this.compare(tick, s);
+      var old = tick - 5 * HASH_EVERY, self = this;
+      [this.myHash, this.snaps, this.sentState].concat(this.peerHash).forEach(function (m) { Object.keys(m).forEach(function (kk) { if (parseInt(kk, 10) <= old) delete m[kk]; }); });
+      void self;
     }
     var drop = tick - KEEP;
     if (drop > 0 && tick % 120 === 0) {
-      for (var s = 0; s < 2; s++) Object.keys(this.inputs[s]).forEach(function (kk) { if (Number(kk) < drop) delete this.inputs[s][kk]; }, this);
+      for (var q = 0; q < this.n; q++) Object.keys(this.inputs[q]).forEach(function (kk) { if (Number(kk) < drop) delete this.inputs[q][kk]; }, this);
     }
   };
 
-  Lockstep.prototype.compare = function (tick) {
-    var mine = this.myHash[tick], theirs = this.peerHash[tick];
+  // Compare my hash for a tick with another player's. The host checks everyone, the others only
+  // check the host, so a mismatch is always settled by the host's copy.
+  Lockstep.prototype.compare = function (tick, from) {
+    if (from === this.slot) return;
+    if (!this.host && from !== 0) return;
+    var mine = this.myHash[tick], theirs = this.peerHash[from][tick];
     if (mine === undefined || theirs === undefined) return;
     if (mine === theirs) return;
     this.stats.desyncs++;
-    this.onDesync({ tick: tick });
-    if (this.host) this.sendState(tick); else this.send({ t: 'rs', k: tick });
+    this.onDesync({ tick: tick, slot: from });
+    if (this.host) this.sendState(tick, from); else this.send({ t: 'rs', k: tick }, 0);
   };
-  Lockstep.prototype.sendState = function (tick) {
-    if (!this.host || this.sentState[tick] || !this.snaps[tick]) return;
-    this.sentState[tick] = true;
-    this.send({ t: 'st', k: tick, s: this.snaps[tick] });
+  Lockstep.prototype.sendState = function (tick, to) {
+    var key = tick + ':' + to;
+    if (!this.host || this.sentState[key] || !this.snaps[tick]) return;
+    this.sentState[key] = true;
+    this.send({ t: 'st', k: tick, s: this.snaps[tick] }, to);
   };
 
-  // Handle a message from the other player. Returns nothing; a snapshot is kept for takeSnapshot().
-  Lockstep.prototype.receive = function (m) {
+  // Handle a message from another player (fromSlot is their slot; with two players it can be left out).
+  Lockstep.prototype.receive = function (m, fromSlot) {
     if (!m || typeof m !== 'object') return;
-    var slot = this.slot === 0 ? 1 : 0;
+    if (fromSlot === undefined) fromSlot = this.slot === 0 ? 1 : 0;
+    if (!Number.isInteger(fromSlot) || fromSlot < 0 || fromSlot >= this.n || fromSlot === this.slot) return;
     if (m.t === 'in') {
       if (!Number.isInteger(m.k) || m.k < 0 || m.k > this.localTick + 600) return;
-      this.inputs[slot][m.k] = cleanCmd(m.c);
+      this.inputs[fromSlot][m.k] = cleanCmd(m.c);
     } else if (m.t === 'h') {
       if (!Number.isInteger(m.k) || typeof m.h !== 'string') return;
-      this.peerHash[m.k] = m.h;
-      this.compare(m.k);
+      this.peerHash[fromSlot][m.k] = m.h;
+      this.compare(m.k, fromSlot);
     } else if (m.t === 'rs') {
-      if (this.host) this.sendState(m.k);
+      if (this.host && Number.isInteger(m.k)) this.sendState(m.k, fromSlot);
     } else if (m.t === 'st') {
-      if (!this.host && Number.isInteger(m.k) && typeof m.s === 'string') this.pendingState = { k: m.k, s: m.s };
+      if (!this.host && fromSlot === 0 && Number.isInteger(m.k) && typeof m.s === 'string') this.pendingState = { k: m.k, s: m.s };
     }
   };
 
-  // Guest only: if the host sent a full state, returns a new sim at that tick (else null).
-  // The caller then runs replay() to bring it back up to where this side was.
+  // Guests only: if the host sent a full state, returns a new sim at that tick (else null).
+  // The caller then replays commands to bring it back up to where this side was.
   Lockstep.prototype.takeSnapshot = function () {
     var p = this.pendingState; this.pendingState = null;
     if (!p) return null;

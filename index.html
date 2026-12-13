@@ -113,6 +113,7 @@
   #coopMsg { min-height: 28px; font-size: 20px; margin: 6px 0; color: #f2dfb8; max-width: 620px; text-align: center; }
   #netNote { position: absolute; left: 0; right: 0; top: 58px; text-align: center; font: 800 22px "Trebuchet MS", Verdana, sans-serif; color: #ffd27a; text-shadow: 0 2px 0 #000; pointer-events: none; display: none; }
   #netNote.show { display: block; }
+  #netLeaveBox { position: absolute; left: 0; right: 0; top: 102px; text-align: center; display: none; z-index: 12; pointer-events: auto; }
   #pinMsg { height: 24px; font-size: 18px; color: #ff8a7a; }
   #adminBox { width: 980px; max-height: 740px; overflow-y: auto; padding: 18px 28px 20px; text-align: left; }
   #adminBox h2 { text-align: center; font-size: 34px; margin-bottom: 4px; }
@@ -241,6 +242,7 @@
       </div>
     </div>
 
+    <div id="netLeaveBox"><button class="btn alt small" id="b-net-leave">Leave Game</button></div>
     <div id="netNote">Waiting for the other player...</div>
 
     <div class="screen" id="s-options">
@@ -249,7 +251,7 @@
         <div class="opt"><span>Music volume</span><input type="range" class="sl" id="o-music" min="0" max="100"></div>
         <div class="opt"><span>Sound effects volume</span><input type="range" class="sl" id="o-sfx" min="0" max="100"></div>
         <div class="opt"><span>Fullscreen</span><input type="checkbox" id="o-full"></div>
-        <div class="opt"><span>Frame rate</span><div class="seg" id="o-cap"><button data-v="30">30</button><button data-v="60">60</button></div></div>
+        <div class="opt"><span>Frame rate</span><div class="seg" id="o-cap"><button data-v="30">30</button><button data-v="60">60</button><button data-v="120">120</button><button data-v="0">Max</button></div></div>
         <div class="opt"><span>Show FPS</span><input type="checkbox" id="o-fps"></div>
         <button class="btn alt" id="b-options-back" style="margin-top:20px">Back</button>
       </div>
@@ -379,6 +381,7 @@
 <script src="src/shared/campaign.js"></script>
 <script src="src/shared/save.js"></script>
 <script src="src/shared/lockstep.js"></script>
+<script src="src/shared/duelmaps.js"></script>
 <script src="src/shared/duel.js"></script>
 <script src="src/renderer/art.js"></script>
 <script src="src/renderer/render.js"></script>

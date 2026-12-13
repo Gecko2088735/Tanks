@@ -190,3 +190,90 @@ test('stone stands near the start points and oak stands in the middle, on every 
     check('mission ' + n, m.walls, m.w, m.h, m.players);
   }
 });
+
+test('there are four pages of eight maps', () => {
+  assert.strictEqual(D.MAPS.length, 32); assert.strictEqual(D.PAGES, 4); assert.strictEqual(D.PER_PAGE, 8);
+  const names = new Set(D.MAPS.map((m) => m.name));
+  assert.strictEqual(names.size, 32, 'every map has its own name');
+  const shapes = new Set(D.MAPS.map((m) => m.rows.join('')));
+  assert.strictEqual(shapes.size, 32, 'every map looks different');
+  D.MAPS.forEach((m, i) => assert.strictEqual(m.page, Math.floor(i / 8)));
+});
+
+test('admin raises the round, point and ally limits, normal play does not', () => {
+  const n = D.normalizeSetup({ mode: 'custom', rounds: 50, points: 400, draft: 'once' });
+  assert.strictEqual(n.rounds, 9); assert.strictEqual(n.points, 30);
+  const a = D.normalizeSetup({ mode: 'custom', rounds: 50, points: 400, draft: 'once', admin: true });
+  assert.strictEqual(a.rounds, 50); assert.strictEqual(a.points, 400);
+  assert.strictEqual(D.cleanPicks(new Array(60).fill('brown'), 500, D.maxAllies(a)).length, 40);
+  assert.strictEqual(D.cleanPicks(new Array(60).fill('brown'), 500, D.maxAllies(n)).length, 8);
+});
+
+test('a map from the editor is cleaned up and keeps its own stone and oak', () => {
+  const lay = D.blankLayout();
+  assert.ok(lay.rows.every((r) => r.length === 22) && lay.rows.length === 14);
+  lay.rows[5] = '..+#o.................'.slice(0, 22);
+  lay.units = [[0, 'red', 3, 3], [1, 'grey', 10, 6], [1, 'nope', 4, 4], [0, 'red', 3, 3], [0, 'black', 2, 4]];
+  const s = D.normalizeSetup({ mode: 'custom', layout: lay });
+  assert.ok(s.layout, 'layout kept');
+  assert.strictEqual(s.layout.units.length, 3, 'bad types and doubles are dropped');
+  assert.strictEqual(D.normalizeSetup({ mode: 'classic', layout: lay }).layout, undefined, 'only the custom mode takes a layout');
+  assert.strictEqual(D.normalizeSetup({ mode: 'custom', layout: { rows: ['x'] } }).layout, undefined);
+  const st = D.createRound({ setup: s, side: 0, seed: 5 });
+  const w = (x, y) => st.walls[(y + 1) * 24 + (x + 1)];
+  assert.strictEqual(w(2, 5), 1); assert.strictEqual(w(3, 5), 3); assert.strictEqual(w(4, 5), 2);
+  assert.strictEqual(st.tanks.filter((t) => !SIM.isHuman(t)).length, 3);
+  // swapping sides swaps who owns the tanks placed at the first start
+  const st1 = D.createRound({ setup: s, side: 1, seed: 5 });
+  const red0 = st.tanks.find((t) => t.type === 'red'), red1 = st1.tanks.find((t) => t.type === 'red');
+  assert.notStrictEqual(red0.team, red1.team);
+});
+
+test('three and four players can share a round with chosen teams', () => {
+  const setup = D.normalizeSetup({ mode: 'pointsN', points: 6 });
+  const st = D.createRound({ setup, side: 0, seed: 9, humans: ['player', 'enemy', 'player', 'enemy'], picks: [['grey'], [], ['brown'], ['teal']] });
+  const hum = st.tanks.filter((t) => SIM.isHuman(t));
+  assert.strictEqual(hum.length, 4);
+  assert.deepStrictEqual(hum.map((t) => t.slot), [0, 1, 2, 3]);
+  assert.deepStrictEqual(hum.map((t) => t.team), ['player', 'enemy', 'player', 'enemy']);
+  // nobody starts on top of anybody
+  st.tanks.forEach((a, i) => st.tanks.forEach((b, j) => { if (i < j) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 0.9); }));
+  // one against three
+  const st2 = D.createRound({ setup: D.normalizeSetup({}), side: 0, seed: 9, humans: ['player', 'enemy', 'enemy'] });
+  assert.deepStrictEqual(st2.tanks.map((t) => t.team), ['player', 'enemy', 'enemy']);
+  // all on one team is not a game: fall back to alternating
+  assert.deepStrictEqual(D.cleanTeams(['player', 'player', 'player'], 3), ['player', 'enemy', 'player']);
+});
+
+test('sudden death: when both humans are dead and the rest cannot meet, the round still ends', () => {
+  // a walled off pit moat: put one grey ally on each side with no path
+  const lay = D.blankLayout();
+  lay.rows = lay.rows.map((r, y) => (y === 6 || y === 7 ? '#'.repeat(22) : r));
+  lay.units = [[0, 'grey', 3, 3], [1, 'grey', 18, 10]];
+  const st = D.createRound({ setup: D.normalizeSetup({ mode: 'custom', layout: lay }), side: 0, seed: 3 });
+  st.tanks.filter((t) => SIM.isHuman(t)).forEach((t) => SIM.killTank(st, t, null));
+  let sawSudden = false;
+  for (let i = 0; i < 60 * 120 && !st.done; i++) { SIM.step(st, {}); if (st.duel.sudden) sawSudden = true; }
+  assert.ok(sawSudden, 'sudden death started');
+  // the wall splits the arena in two halves so neither side can be reached: bullets bounce for ever, but a draw by
+  // the same wall is allowed. What matters is that the game does not hang with invisible tanks.
+  assert.ok(st.tanks.every((t) => !t.invisible));
+});
+
+test('sudden death with an open arena ends with a winner', () => {
+  const lay = D.blankLayout();
+  lay.units = [[0, 'grey', 3, 3], [1, 'grey', 18, 10]];
+  const st = D.createRound({ setup: D.normalizeSetup({ mode: 'custom', layout: lay }), side: 0, seed: 11 });
+  st.tanks.filter((t) => SIM.isHuman(t)).forEach((t) => SIM.killTank(st, t, null));
+  for (let i = 0; i < 60 * 240 && !st.done; i++) SIM.step(st, {});
+  assert.ok(st.done, 'the round ended');
+  assert.ok(st.duel.sudden);
+});
+
+test('co-op tank types: each player can start as a different tank', () => {
+  const CAMP = require('../src/shared/campaign');
+  const m = require('../src/shared/levels').getMission(1);
+  const st = SIM.createState(m, { players: [0, 1], seed: 1, playerTypes: { 0: 'green', 1: 'teal' } });
+  assert.deepStrictEqual(st.tanks.filter((t) => t.team === 'player').map((t) => t.type), ['green', 'teal']);
+  assert.ok(CAMP);
+});

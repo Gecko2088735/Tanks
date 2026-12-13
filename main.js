@@ -16,7 +16,7 @@ function createWindow() {
     width: 1280, height: 720, minWidth: 640, minHeight: 460,
     fullscreen: save.options.fullscreen && !process.env.TANKS_WINDOWED,
     backgroundColor: '#0d0905', title: 'Tanks', autoHideMenuBar: true, show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, backgroundThrottling: false }
   });
   if (process.platform === 'darwin') {
     // macOS needs an app menu so Cmd+Q, Cmd+H and Cmd+M work.

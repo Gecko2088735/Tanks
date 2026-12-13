@@ -427,3 +427,8 @@ test('every arena keeps some stone that a mine can never clear, and the border i
     if (n !== 27) assert.ok(stone > 0 && oak > 0, 'arena ' + n + ' has both stone (' + stone + ') and oak (' + oak + ')');
   }
 });
+
+test('co-op starts with 2 lives and a solo run with 3', () => {
+  assert.strictEqual(C.newRun({ mode: 'campaign', seed: 1, coop: true }).lives, 2);
+  assert.strictEqual(C.newRun({ mode: 'campaign', seed: 1 }).lives, 3);
+});

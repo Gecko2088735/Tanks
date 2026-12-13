@@ -534,8 +534,26 @@
     return cmd;
   }
 
+  // Sudden death: walk straight at the nearest enemy and keep shooting at it. Bullets bounce for
+  // ever in this mode, so even a shot that misses on the first pass keeps coming back.
+  function hunt(state, t) {
+    var cfg = CONFIG.enemies[t.type], ai = t.ai;
+    var cmd = { moveX: 0, moveY: 0, aimAngle: t.turret, fire: false, mine: false };
+    var tgt = nearestPlayer(state, t);
+    if (!tgt) return cmd;
+    cmd.aimAngle = angleTo(t, tgt);
+    if (cfg.speed > 0 && G.dist(t.x, t.y, tgt.x, tgt.y) > 2.5) {
+      var s = steer(state, t, tgt.x, tgt.y);
+      cmd.moveX = s[0]; cmd.moveY = s[1];
+    }
+    ai.fireWait--;
+    var aimed = Math.abs(G.angDiff ? G.angDiff(t.turret, cmd.aimAngle) : 0) < 0.5;
+    if (ai.fireWait <= 0 && aimed) { cmd.fire = true; ai.fireWait = 20 + R.int(state, 25); }
+    return cmd;
+  }
+
   var api = {
-    think: think, initTank: initTank, nearestPlayer: nearestPlayer, dodgeDir: function (state, t, win) { var r = bulletThreat(state, t, win / 60); return r ? r.dir : null; },
+    hunt: hunt, think: think, initTank: initTank, nearestPlayer: nearestPlayer, dodgeDir: function (state, t, win) { var r = bulletThreat(state, t, win / 60); return r ? r.dir : null; },
     bulletThreat: bulletThreat, steer: steer, TACTICS: TACTICS, hitsAlly: hitsAlly
   };
   if (isNode) module.exports = api; else TK.ai = api;

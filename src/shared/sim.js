@@ -27,6 +27,22 @@
     return t;
   }
 
+  // The nearest free tile centre around a point that is not on top of any tank already placed.
+  function spotNear(state, base, gap) {
+    var cx = Math.floor(base.x), cy = Math.floor(base.y), best = null, bd = 1e9;
+    for (var dy = -4; dy <= 4; dy++) {
+      for (var dx = -4; dx <= 4; dx++) {
+        var x = cx + dx + 0.5, y = cy + dy + 0.5;
+        if (x < 1 || y < 1 || x > state.w - 1 || y > state.h - 1 || G.circleWall(state, x, y, CONFIG.tankRadius)) continue;
+        var ok = true;
+        for (var i = 0; i < state.tanks.length; i++) if (Math.hypot(state.tanks[i].x - x, state.tanks[i].y - y) < gap) { ok = false; break; }
+        var d = Math.hypot(x - base.x, y - base.y);
+        if (ok && d < bd) { bd = d; best = { x: x, y: y }; }
+      }
+    }
+    return best || { x: base.x, y: base.y };
+  }
+
   // Build a fresh mission state. opts: players (slots), killedSpawns, seed, freeze.
   function createState(mission, opts) {
     opts = opts || {};
@@ -45,7 +61,9 @@
     var first = mission.players[slots[0]] || mission.players[0];
     slots.forEach(function (slot) {
       var p = mission.players[slot];
-      makeTank(state, { team: 'player', slot: slot, type: 'player', x: p.x, y: p.y, body: 0, turret: 0 });
+      if (!p) p = spotNear(state, first, 1.05);    // a third or fourth player stands next to the first
+      var ptype = opts.playerTypes && opts.playerTypes[slot] && CONFIG.enemies[opts.playerTypes[slot]] ? opts.playerTypes[slot] : 'player';
+      makeTank(state, { team: 'player', slot: slot, type: ptype, x: p.x, y: p.y, body: 0, turret: 0 });
     });
     mission.enemies.forEach(function (e) {
       if (killed.indexOf(e.spawnIdx) >= 0) return;
@@ -107,7 +125,7 @@
 
   function tryFire(state, t, angle) {
     var cfg = cfgOf(t);
-    var rapid = t.team === 'player' && state.cheats && state.cheats.rapid;
+    var rapid = isHuman(t) && state.cheats && state.cheats.rapid;
     if (t.fireCd > 0 && !rapid) return false;
     if (countBullets(state, t.id) >= cfg.maxBullets && !rapid) return false;
     var kind = cfg.shot || 'bullet';
@@ -119,29 +137,32 @@
       bounces: 0, maxBounces: cfg.bounces, age: 0, dead: false
     });
     t.fireCd = cfg.cooldownTicks;
-    state.events.push({ type: 'shot', kind: kind, x: t.x, y: t.y, team: t.team });
+    state.events.push({ type: 'shot', kind: kind, x: t.x, y: t.y, team: t.team, slot: isHuman(t) ? t.slot : -1 });
     return true;
   }
 
   function tryMine(state, t) {
     var cfg = cfgOf(t);
-    var rapid = t.team === 'player' && state.cheats && state.cheats.rapid;
+    var rapid = isHuman(t) && state.cheats && state.cheats.rapid;
     if ((t.mineCd > 0 || countMines(state, t.id) >= cfg.maxMines) && !rapid) return false;
     if (cfg.maxMines <= 0) return false;
     if (state.duel && state.duel.mines === false) return false;
     var fuse = Math.round(CONFIG.mine.fuseSeconds * CONFIG.tickRate);
     state.mines.push({ id: newId(state), owner: t.id, ownerTeam: t.team, x: t.x, y: t.y, fuse: fuse, hot: false, beep: 40, flash: 0, dead: false });
     t.mineCd = cfg.mineCooldownTicks || 20;
-    state.events.push({ type: 'mineLaid', x: t.x, y: t.y });
+    state.events.push({ type: 'mineLaid', x: t.x, y: t.y, slot: isHuman(t) ? t.slot : -1 });
     return true;
   }
 
   function killTank(state, t, killerId) {
     if (!t.alive) return;
-    if (t.team === 'player' && state.cheats && state.cheats.god) return;
+    if (isHuman(t) && state.cheats && state.cheats.god) return;
     t.alive = false;
+    var killer = tankById(state, killerId);
+    if (state.duel) state.duel.since = 0;
     state.wrecks.push({ x: t.x, y: t.y, type: t.type, slot: t.slot });
-    state.events.push({ type: 'tankDestroyed', id: t.id, tankType: t.type, team: t.team, slot: t.slot, x: t.x, y: t.y });
+    state.events.push({ type: 'tankDestroyed', id: t.id, tankType: t.type, team: t.team, slot: t.slot, x: t.x, y: t.y,
+      human: isHuman(t), killerSlot: killer && isHuman(killer) ? killer.slot : -1, killerType: killer ? killer.type : '', killerTeam: killer ? killer.team : '' });
     if (t.team === 'enemy') {
       state.kills++;
       state.killedSpawns.push(t.spawnIdx);
@@ -203,7 +224,7 @@
     if (len > 1) { mx /= len; my /= len; len = 1; }
     var ox = t.x, oy = t.y;
     if (cfg.speed > 0 && len > 0.001) {
-      var sp = cfg.speed / CONFIG.tickRate * (t.team === 'player' && state.cheats ? state.cheats.speed || 1 : 1);
+      var sp = cfg.speed / CONFIG.tickRate * (isHuman(t) && state.cheats ? state.cheats.speed || 1 : 1);
       var moved = moveTank(state, t, mx * sp, my * sp);
       t.treadDist += moved;
       t.body = G.turnToward(t.body, Math.atan2(my, mx), cfg.bodyTurn / CONFIG.tickRate);
@@ -235,7 +256,7 @@
         b.x = nx; b.y = ny;
       }
       if (hitWall) {
-        if (b.bounces < b.maxBounces) {
+        if (b.bounces < (state.duel && state.duel.sudden ? 1e6 : b.maxBounces)) {
           var v = G.reflect(state, b.x, b.y, b.vx, b.vy, b.x + b.vx / CONFIG.tickRate / subs, b.y + b.vy / CONFIG.tickRate / subs);
           b.vx = v[0]; b.vy = v[1]; b.bounces++;
           state.events.push({ type: 'ricochet', x: b.x, y: b.y, kind: b.kind });
@@ -316,7 +337,23 @@
   }
 
   // 1v1 rounds: a side is out when all of its tanks are gone. Both gone at once is a draw.
+  // When nobody has died for a long time, or both humans are gone and the rest cannot find each
+  // other, the round goes to sudden death: everyone is visible, hunts the other team and shoots
+  // bullets that bounce for ever, so somebody always wins in the end.
+  var STALL_NO_HUMANS = 8 * 60, STALL_ANY = 60 * 60;
+  function checkSuddenDeath(state) {
+    var d = state.duel;
+    if (d.sudden) return;
+    d.since = (d.since || 0) + 1;
+    var humans = state.tanks.some(function (t) { return t.alive && isHuman(t); });
+    if (d.since >= STALL_ANY || (!humans && d.since >= STALL_NO_HUMANS)) {
+      d.sudden = true;
+      state.events.push({ type: 'suddenDeath' });
+    }
+  }
+
   function checkDuelEnd(state) {
+    if (state.status === 'playing') checkSuddenDeath(state);
     if (state.status === 'playing') {
       var a = state.tanks.filter(function (t) { return t.team === 'player' && t.alive; }).length;
       var b = state.tanks.filter(function (t) { return t.team === 'enemy' && t.alive; }).length;
@@ -366,8 +403,8 @@
       if (isHuman(t)) {
         applyTank(state, t, commands[t.slot] || IDLE);
       } else {
-        t.invisible = t.type === 'white' && state.clock > CONFIG.whiteInvisibleAfter;
-        var cmd = state.cheats && state.cheats.freezeAI ? IDLE : AI.think(state, t);
+        t.invisible = t.type === 'white' && state.clock > CONFIG.whiteInvisibleAfter && !(state.duel && state.duel.sudden);
+        var cmd = state.cheats && state.cheats.freezeAI ? IDLE : state.duel && state.duel.sudden ? AI.hunt(state, t) : AI.think(state, t);
         applyTank(state, t, cmd);
         if (t.invisible && Math.hypot(t.vx, t.vy) > 0.3 && (state.clock + t.id * 7) % 48 === 0) {
           state.events.push({ type: 'whiteHum', x: t.x, y: t.y });

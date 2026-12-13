@@ -22,38 +22,63 @@ const next = (ws) => new Promise((res, rej) => {
 });
 const tx = (ws, m) => ws.send(JSON.stringify(m));
 
-test('host gets a code, guest joins, and game messages pass both ways', async () => {
-  const { r, port } = await start();
-  const a = await client(port), b = await client(port);
-  tx(a, { t: 'host' });
-  const h = await next(a);
-  assert.strictEqual(h.t, 'hosted');
-  assert.match(h.code, /^[A-Z2-9]{5}$/);
-  tx(b, { t: 'join', code: h.code.toLowerCase() });
-  assert.strictEqual((await next(b)).t, 'joined');
-  assert.strictEqual((await next(a)).t, 'peer');
-  tx(a, { t: 'g', d: { t: 'in', k: 1 } });
-  assert.deepStrictEqual((await next(b)).d, { t: 'in', k: 1 });
-  tx(b, { t: 'g', d: { t: 'h', k: 60, h: 'ff' } });
-  assert.deepStrictEqual((await next(a)).d, { t: 'h', k: 60, h: 'ff' });
-  a.close(); b.close(); await new Promise((x) => r.close(x));
-});
-
-test('bad codes, full rooms and a leaving player are handled', async () => {
+test('host gets a code, others join, and game messages are tagged with the sender', async () => {
   const { r, port } = await start();
   const a = await client(port), b = await client(port), c = await client(port);
+  tx(a, { t: 'host' });
+  const h = await next(a);
+  assert.strictEqual(h.t, 'hosted'); assert.strictEqual(h.seat, 0); assert.strictEqual(h.v, 2);
+  assert.match(h.code, /^[A-Z2-9]{5}$/);
+  tx(b, { t: 'join', code: h.code.toLowerCase() });
+  const jb = await next(b);
+  assert.strictEqual(jb.t, 'joined'); assert.strictEqual(jb.seat, 1); assert.deepStrictEqual(jb.seats, [0, 1]);
+  assert.deepStrictEqual(await next(a), { t: 'peer', seat: 1 });
+  tx(c, { t: 'join', code: h.code });
+  assert.strictEqual((await next(c)).seat, 2);
+  assert.strictEqual((await next(a)).seat, 2); assert.strictEqual((await next(b)).seat, 2);
+  // everyone else gets a broadcast, only the target gets a private message
+  tx(a, { t: 'g', d: { t: 'in', k: 1 } });
+  assert.deepStrictEqual(await next(b), { t: 'g', from: 0, d: { t: 'in', k: 1 } });
+  assert.deepStrictEqual(await next(c), { t: 'g', from: 0, d: { t: 'in', k: 1 } });
+  tx(b, { t: 'g', to: 2, d: { t: 'st' } });
+  assert.deepStrictEqual(await next(c), { t: 'g', from: 1, d: { t: 'st' } });
+  tx(c, { t: 'g', d: { t: 'h', k: 60, h: 'ff' } });
+  assert.deepStrictEqual((await next(a)).d, { t: 'h', k: 60, h: 'ff' });
+  assert.deepStrictEqual((await next(b)).d, { t: 'h', k: 60, h: 'ff' });
+  a.close(); b.close(); c.close(); await new Promise((x) => r.close(x));
+});
+
+test('bad codes, a full party, leaving and the owner moving on are handled', async () => {
+  const { r, port } = await start();
+  const a = await client(port), b = await client(port), c = await client(port), d = await client(port), e = await client(port);
   tx(b, { t: 'join', code: 'ZZZZZ' });
   assert.match((await next(b)).msg, /No game/);
   tx(a, { t: 'host' });
   const code = (await next(a)).code;
   tx(b, { t: 'join', code }); await next(b); await next(a);
-  tx(c, { t: 'join', code });
-  assert.match((await next(c)).msg, /full/);
-  b.close();
-  const left = await next(a);
-  assert.strictEqual(left.t, 'left');
-  assert.strictEqual(r.rooms.size, 0, 'room is gone');
-  a.close(); c.close(); await new Promise((x) => r.close(x));
+  tx(c, { t: 'join', code }); await next(c); await next(a); await next(b);
+  tx(d, { t: 'join', code }); await next(d); await next(a); await next(b); await next(c);
+  tx(e, { t: 'join', code });
+  assert.match((await next(e)).msg, /full/);
+  // the owner leaves: the lowest seat left becomes owner and everyone is told
+  a.close();
+  const left = await next(b);
+  assert.strictEqual(left.t, 'left'); assert.strictEqual(left.seat, 0); assert.strictEqual(left.owner, 1);
+  assert.strictEqual((await next(c)).owner, 1);
+  assert.strictEqual((await next(d)).owner, 1);
+  // only the owner can hand over the party or kick
+  tx(c, { t: 'owner', seat: 2 }); tx(c, { t: 'kick', seat: 3 });
+  tx(b, { t: 'owner', seat: 2 });
+  assert.deepStrictEqual(await next(b), { t: 'owner', owner: 2 });
+  assert.deepStrictEqual(await next(c), { t: 'owner', owner: 2 });
+  assert.deepStrictEqual(await next(d), { t: 'owner', owner: 2 });
+  tx(c, { t: 'kick', seat: 3 });
+  assert.strictEqual((await next(d)).t, 'kicked');
+  assert.strictEqual((await next(b)).seat, 3);
+  b.close(); c.close();
+  await new Promise((x) => setTimeout(x, 100));
+  assert.strictEqual(r.rooms.size, 0, 'room is gone when nobody is left');
+  d.close(); e.close(); await new Promise((x) => r.close(x));
 });
 
 test('junk and oversized messages do not crash the server', async () => {

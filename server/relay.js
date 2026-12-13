@@ -1,6 +1,6 @@
 'use strict';
-/* Tanks co-op relay. It does not run the game. It pairs two players in a room and passes
-   their messages along. Run it with:  node relay.js   (PORT sets the port, default 8080). */
+/* Tanks relay. It does not run the game. It keeps up to four players in a room (a party) and
+   passes their messages along. Run it with:  node relay.js   (PORT sets the port, default 8080). */
 const http = require('http');
 const { WebSocketServer } = require('ws');
 
@@ -8,6 +8,7 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0 O 1 I
 const MAX_MESSAGE = 262144;            // 256 KB, a full game state is far smaller
 const MAX_PER_SECOND = 400;            // messages per connection per second
 const ROOM_IDLE_MS = 30 * 60 * 1000;
+const PROTOCOL = 2;                    // clients check this so an old server is noticed
 const JOIN_TRIES = 12;                 // wrong join tries allowed per address per minute
 
 function makeCode(rooms) {
@@ -21,7 +22,7 @@ function makeCode(rooms) {
 
 function createRelay(opts) {
   opts = opts || {};
-  const rooms = new Map();             // code -> { host, guest, last }
+  const rooms = new Map();             // code -> { seats: [ws|null x4], owner, last }
   const joinTries = new Map();         // address -> { n, at }
   const server = http.createServer((req, res) => {
     if (req.url === '/' || req.url === '/health') {
@@ -32,10 +33,22 @@ function createRelay(opts) {
   const wss = new WebSocketServer({ server, maxPayload: MAX_MESSAGE });
 
   function send(ws, obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+  function seatsOf(r) { const out = []; r.seats.forEach((w, i) => { if (w) out.push(i); }); return out; }
   function closeRoom(code, why) {
     const r = rooms.get(code); if (!r) return;
     rooms.delete(code);
-    [r.host, r.guest].forEach((w) => { if (w) { w.room = null; send(w, { t: 'left', why: why || 'closed' }); } });
+    r.seats.forEach((w) => { if (w) { w.room = null; send(w, { t: 'closed', why: why || 'closed' }); } });
+  }
+  // One member leaves. Everyone else is told, and the lowest seat becomes owner if the owner left.
+  function removeMember(ws, why) {
+    const code = ws.room; if (!code) return;
+    const r = rooms.get(code); ws.room = null;
+    if (!r) return;
+    r.seats[ws.seat] = null;
+    const left = seatsOf(r);
+    if (!left.length) { rooms.delete(code); return; }
+    if (r.owner === ws.seat) r.owner = left[0];
+    left.forEach((i) => send(r.seats[i], { t: 'left', seat: ws.seat, owner: r.owner, why: why || 'left' }));
   }
   function tooManyJoins(addr) {
     const now = Date.now(), e = joinTries.get(addr);
@@ -45,7 +58,7 @@ function createRelay(opts) {
 
   wss.on('connection', (ws, req) => {
     const addr = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?').toString().split(',')[0].trim();
-    ws.alive = true; ws.room = null; ws.role = null; ws.count = 0; ws.second = Math.floor(Date.now() / 1000);
+    ws.alive = true; ws.room = null; ws.seat = -1; ws.count = 0; ws.second = Math.floor(Date.now() / 1000);
     ws.on('pong', () => { ws.alive = true; });
     ws.on('message', (data, isBinary) => {
       if (isBinary) return;
@@ -60,29 +73,46 @@ function createRelay(opts) {
         if (rooms.size >= 2000) { send(ws, { t: 'error', msg: 'The server is full. Try again later.' }); return; }
         const code = makeCode(rooms);
         if (!code) { send(ws, { t: 'error', msg: 'No room codes free. Try again.' }); return; }
-        rooms.set(code, { host: ws, guest: null, last: Date.now() });
-        ws.room = code; ws.role = 'host';
-        send(ws, { t: 'hosted', code });
+        const r = { seats: [ws, null, null, null], owner: 0, last: Date.now() };
+        rooms.set(code, r);
+        ws.room = code; ws.seat = 0;
+        send(ws, { t: 'hosted', code, seat: 0, v: PROTOCOL });
       } else if (m.t === 'join') {
         if (ws.room) return;
         if (tooManyJoins(addr)) { send(ws, { t: 'error', msg: 'Too many tries. Wait a minute.' }); return; }
         const code = String(m.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
         const r = rooms.get(code);
         if (!r) { send(ws, { t: 'error', msg: 'No game with that code.' }); return; }
-        if (r.guest) { send(ws, { t: 'error', msg: 'That game is already full.' }); return; }
-        r.guest = ws; r.last = Date.now(); ws.room = code; ws.role = 'guest';
-        send(ws, { t: 'joined', code });
-        send(r.host, { t: 'peer' });
+        const seat = r.seats.indexOf(null);
+        if (seat < 0) { send(ws, { t: 'error', msg: 'That party is full.' }); return; }
+        r.seats[seat] = ws; r.last = Date.now(); ws.room = code; ws.seat = seat;
+        send(ws, { t: 'joined', code, seat, owner: r.owner, seats: seatsOf(r), v: PROTOCOL });
+        seatsOf(r).forEach((i) => { if (i !== seat) send(r.seats[i], { t: 'peer', seat }); });
       } else if (m.t === 'g') {
-        // Game message: pass it to the other player unchanged.
+        // Game message: pass it on unchanged, tagged with who sent it. "to" sends it to one seat only.
         const r = ws.room && rooms.get(ws.room); if (!r) return;
         r.last = Date.now();
-        send(ws.role === 'host' ? r.guest : r.host, m);
+        const out = { t: 'g', from: ws.seat, d: m.d };
+        if (Number.isInteger(m.to)) send(r.seats[m.to], out);
+        else r.seats.forEach((w, i) => { if (w && i !== ws.seat) send(w, out); });
+      } else if (m.t === 'owner') {
+        // The owner hands the party to someone else.
+        const r = ws.room && rooms.get(ws.room); if (!r || r.owner !== ws.seat) return;
+        if (Number.isInteger(m.seat) && r.seats[m.seat]) {
+          r.owner = m.seat;
+          seatsOf(r).forEach((i) => send(r.seats[i], { t: 'owner', owner: r.owner }));
+        }
+      } else if (m.t === 'kick') {
+        const r = ws.room && rooms.get(ws.room); if (!r || r.owner !== ws.seat) return;
+        const victim = Number.isInteger(m.seat) ? r.seats[m.seat] : null;
+        if (!victim || victim === ws) return;
+        send(victim, { t: 'kicked' });
+        removeMember(victim, 'kicked');
       } else if (m.t === 'bye') {
-        if (ws.room) closeRoom(ws.room, 'left');
+        removeMember(ws, 'left');
       }
     });
-    ws.on('close', () => { if (ws.room) closeRoom(ws.room, 'left'); });
+    ws.on('close', () => removeMember(ws, 'left'));
     ws.on('error', () => {});
   });
 

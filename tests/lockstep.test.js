@@ -99,3 +99,55 @@ test('bad messages are ignored', () => {
   const c = require('../src/shared/lockstep').cleanCmd({ moveX: 99, moveY: -99, aimAngle: NaN, fire: 1, mine: 0 });
   assert.deepStrictEqual(c, { moveX: 1, moveY: -1, aimAngle: 0, fire: true, mine: false });
 });
+
+// Four players, each on their own "computer", all talking to each other with lag.
+function makeParty(n, opts) {
+  opts = opts || {};
+  let now = 0, seed = opts.seed || 1;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const wire = [];
+  const run = C.newRun({ mode: 'campaign', seed: 5, startMission: 30 });
+  const side = [];
+  for (let i = 0; i < n; i++) {
+    const ls = new Lockstep({
+      slot: i, slots: n, delay: 6,
+      send: (m, to) => {
+        for (let j = 0; j < n; j++) if (j !== i && (to === undefined || to === j)) wire.push({ at: now + 2 + Math.floor(rnd() * 5), to: j, from: i, m: JSON.parse(JSON.stringify(m)) });
+      }
+    });
+    const sim = SIM.createState(C.missionOf(run), { players: [0, 1, 2, 3].slice(0, n), seed: 5, freeze: 0 });
+    sim.cheats.god = true;
+    side.push({ ls, sim });
+  }
+  function frame() {
+    now++;
+    for (let i = 0; i < wire.length;) { if (wire[i].at <= now) { side[wire[i].to].ls.receive(wire[i].m, wire[i].from); wire.splice(i, 1); } else i++; }
+    side.forEach((s, i) => {
+      if (s.ls.ahead(s.sim.tick) < 6 + 12) s.ls.sample(walk(i, s.sim.tick));
+      s.sim = s.ls.pump(s.sim, (sim, cmds) => SIM.step(sim, cmds), 3);
+    });
+  }
+  return { side, frame };
+}
+
+test('four players stay identical with lag', () => {
+  const p = makeParty(4, { seed: 2 });
+  for (let i = 0; i < 1500; i++) p.frame();
+  p.side.forEach((s) => { assert.ok(s.sim.tick > 900, 'ran ' + s.sim.tick); assert.strictEqual(s.ls.stats.desyncs, 0); });
+  const ticks = p.side.map((s) => s.sim.tick);
+  assert.ok(Math.max(...ticks) - Math.min(...ticks) < 40, 'players stay close together');
+});
+
+test('in a party of four a damaged player is repaired from the host copy and the others are not disturbed', () => {
+  const p = makeParty(4, { seed: 4 });
+  for (let i = 0; i < 400; i++) p.frame();
+  p.side[2].sim.tanks[0].x += 0.7;
+  for (let i = 0; i < 700; i++) p.frame();
+  assert.ok(p.side[2].ls.stats.resyncs >= 1, 'the damaged player got a fresh copy');
+  assert.strictEqual(p.side[1].ls.stats.resyncs, 0);
+  assert.strictEqual(p.side[3].ls.stats.resyncs, 0);
+  for (let i = 0; i < 400; i++) p.frame();
+  const d = p.side[2].ls.stats.desyncs;
+  for (let i = 0; i < 400; i++) p.frame();
+  assert.strictEqual(p.side[2].ls.stats.desyncs, d, 'stays in step after the repair');
+});

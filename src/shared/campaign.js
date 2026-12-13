@@ -21,7 +21,7 @@
       mode: opts.mode || 'campaign',            // 'campaign' or 'practice'
       seed: (opts.seed != null ? opts.seed : 12345) >>> 0,
       missionNo: opts.startMission || 1,
-      lives: CONFIG.lives.start,
+      lives: opts.coop ? CONFIG.lives.coopStart : CONFIG.lives.start,
       tanksDestroyed: 0,
       missionsCleared: 0,
       rewarded: [],                              // reward missions already paid out this run

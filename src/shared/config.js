@@ -40,7 +40,7 @@
     },
 
     // Extra lives are a reward for beating the hard missions listed here (uneven on purpose).
-    lives: { start: 3, rewardMissions: [13, 28, 40, 48, 63, 78, 94, 111] },
+    lives: { start: 3, coopStart: 2, rewardMissions: [13, 28, 40, 48, 63, 78, 94, 111] },
 
     medals: [
       { id: 'bronze', name: 'Bronze', tanks: 40, color: '#c8814a' },

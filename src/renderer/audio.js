@@ -7,7 +7,7 @@
 
   var ctx = null, master = null, sfxBus = null, musicBus = null, noiseBuf = null;
   var vol = { music: 0.6, sfx: 0.8, muted: false };
-  var music = { on: false, mode: 'menu', timer: null, step: 0, next: 0, layers: {} };
+  var music = { on: false, mode: 'menu', timer: null, step: 0, next: 0, layers: {}, seed: 1 };
 
   function init() {
     if (ctx) return true;
@@ -113,34 +113,90 @@
   }
   function bell(f, t, d) { tone('sine', f, f, t, 0.7, 0.1, d); tone('sine', f * 2.01, f * 2.01, t, 0.4, 0.04, d); }
 
-  function scheduleStep(s, t) {
-    var d = musicBus;
-    // base: kick, hat, bass
+  /* Long form music. Every bar has its own chord, bass line and melody, picked from lists with a
+     seeded hash, and every 8 bar phrase picks a new chord progression. It would take many minutes
+     before the same bars come back in the same order. */
+  var PROGS = [
+    [0, -4, 3, -2], [0, 3, -2, -4], [0, 5, -4, -2], [0, -4, -2, 7], [0, 7, -4, 3],
+    [5, -2, 3, 0], [0, -2, -4, 7], [3, -2, 0, 5], [0, 5, 7, -4], [-4, 3, 0, -2]
+  ];
+  var MINOR_ROOTS = { 0: 1, 5: 1, 7: 1 };
+  var SCALE = [-4, -2, 0, 2, 3, 5, 7, 8, 10, 12, 14, 15, 17, 19, 20, 22, 24];   // A natural minor over two octaves
+  var BASS_PATTERNS = [
+    [[0, 0], [3, 0], [6, 7], [8, 0], [11, 0], [14, 7]],
+    [[0, 0], [2, 0], [4, 12], [8, 0], [10, 7], [12, 5]],
+    [[0, 0], [4, 0], [8, 7], [12, 4]],
+    [[0, 0], [6, 0], [8, 12], [14, 7]],
+    [[0, 0], [2, 7], [4, 0], [6, 7], [8, 0], [10, 7], [12, 12], [14, 7]],
+    [[0, 0], [3, 12], [8, 0], [11, 7], [12, 5], [14, 3]]
+  ];
+  var CALM_ARPS = [[0, 1, 2, 1], [0, 2, 1, 2], [2, 1, 0, 1], [0, 1, 2, 3], [3, 2, 1, 0], [0, 2, 3, 2]];
+  function hash(a, b) {
+    var h = (a * 374761393 + b * 668265263 + music.seed * 2246822519) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+    return (h >>> 0);
+  }
+  function chordAt(bar) {
+    var phrase = Math.floor(bar / 8), inPhrase = bar % 8;
+    var prog = PROGS[hash(phrase, 11) % PROGS.length];
+    var root = prog[inPhrase % 4];
+    // the last bar of a phrase sometimes leans on the fifth to lead into the next one
+    if (inPhrase === 7 && hash(phrase, 12) % 3 === 0) root = 7;
+    return { root: root, minor: !!MINOR_ROOTS[root], phrase: phrase, inPhrase: inPhrase };
+  }
+  function triad(c) { return c.minor ? [0, 3, 7, 12] : [0, 4, 7, 12]; }
+  function nearScale(n) {
+    var best = SCALE[0];
+    SCALE.forEach(function (v) { if (Math.abs(v - n) < Math.abs(best - n)) best = v; });
+    return best;
+  }
+
+  function scheduleStep(gs, t) {
+    var d = musicBus, s = gs % 16, bar = Math.floor(gs / 16), c = chordAt(bar), hb = hash(bar, 3);
+    var tri = triad(c);
     if (music.mode === 'play') {
+      var fill = c.inPhrase % 4 === 3;
       if (s % 4 === 0) { tone('sine', 140, 45, t, 0.16, 0.5, d); }
-      if (s % 4 === 2) noise(t, 0.04, 0.07, 7000, 5000, 'highpass', d);
-      if (s % 8 === 4) noise(t, 0.09, 0.1, 2500, 1200, 'bandpass', d);
-      if (BASS[s] != null) tone('triangle', hz(BASS[s]), hz(BASS[s]), t, STEP * 1.8, 0.28, d);
+      if (s % 4 === 2 || (fill && s >= 12)) noise(t, 0.04, 0.07, 7000, 5000, 'highpass', d);
+      if (s % 8 === 4 || (fill && s === 14)) noise(t, 0.09, 0.1, 2500, 1200, 'bandpass', d);
+      if (hb % 5 === 0 && s === 15) noise(t, 0.05, 0.06, 7000, 5000, 'highpass', d);
+      // bass follows the chord root
+      var bp = BASS_PATTERNS[hb % BASS_PATTERNS.length];
+      for (var i = 0; i < bp.length; i++) {
+        if (bp[i][0] === s) { var bn = c.root - 24 + (bp[i][1] === 4 ? tri[1] : bp[i][1] === 3 ? tri[1] : bp[i][1]); tone('triangle', hz(bn), hz(bn), t, STEP * 1.8, 0.28, d); }
+      }
+      // soft chord pad on the first step of a bar
+      if (s === 0) tri.slice(0, 3).forEach(function (n) { tone('triangle', hz(c.root + n - 12), hz(c.root + n - 12), t, STEP * 14, 0.035, d); });
+      // a quiet lead melody on most bars, a different tune each time
+      if (hb % 4 !== 0 && (s % 2 === 0) && hash(bar * 16 + s, 5) % 3 !== 0) {
+        var idx = hash(bar * 16 + s, 7) % tri.length;
+        var note = nearScale(c.root + tri[idx] + (hash(bar, 9) % 2 ? 12 : 0));
+        if (hash(bar * 16 + s, 13) % 5 === 0) note = nearScale(note + 2);
+        tone('square', hz(note), hz(note), t, STEP * 1.6, 0.03, d);
+      }
       Object.keys(music.layers).forEach(function (k) { if (music.layers[k] && LAYERS[k]) LAYERS[k](s, t, d); });
     } else {
-      // calm menu loop: slow chords and a soft bass
-      if (s === 0) [0, 3, 7].forEach(function (n) { tone('triangle', hz(n - 12), hz(n - 12), t, STEP * 7.5, 0.1, d); });
-      if (s === 8) [-2, 2, 5].forEach(function (n) { tone('triangle', hz(n - 12), hz(n - 12), t, STEP * 7.5, 0.1, d); });
-      if (s % 4 === 0) tone('sine', hz(s < 8 ? -24 : -26), hz(s < 8 ? -24 : -26), t, STEP * 3, 0.25, d);
-      if (s % 2 === 0) { var arp = [12, 15, 19, 24, 19, 15, 12, 7]; tone('sine', hz(arp[(s / 2) % 8]), hz(arp[(s / 2) % 8]), t, 0.25, 0.05, d); }
+      // calm menu music: a slow chord, a soft bass and a wandering arpeggio that changes every bar
+      if (s === 0) tri.slice(0, 3).forEach(function (n) { tone('triangle', hz(c.root + n - 12), hz(c.root + n - 12), t, STEP * 15, 0.09, d); });
+      if (s % 8 === 0) tone('sine', hz(c.root - 24), hz(c.root - 24), t, STEP * 7, 0.25, d);
+      if (s % 2 === 0) {
+        var arp = CALM_ARPS[hb % CALM_ARPS.length], n2 = c.root + tri[arp[(s / 2) % 4]] + 12;
+        tone('sine', hz(n2), hz(n2), t, 0.28, 0.05, d);
+      }
+      if (c.inPhrase % 2 === 1 && s === 8 && hash(bar, 21) % 2 === 0) bell(hz(nearScale(c.root + tri[2] + 12)), t, d);
     }
   }
   function tick() {
     if (!ctx || !music.on) return;
     while (music.next < ctx.currentTime + 0.18) {
-      scheduleStep(music.step % 16, music.next);
+      scheduleStep(music.step, music.next);
       music.step++; music.next += STEP;
     }
   }
   function startMusic(mode) {
     if (!init()) return;
     if (music.on && music.mode === mode) return;
-    music.mode = mode; music.step = 0;
+    music.mode = mode; music.step = 0; music.seed = (Math.random() * 1e9) | 0;
     if (!music.on) {
       music.on = true; music.next = ctx.currentTime + 0.05;
       music.timer = setInterval(tick, 40);

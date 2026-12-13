@@ -25,7 +25,7 @@
     d.options.musicVolume = clamp01(o.musicVolume, d.options.musicVolume);
     d.options.sfxVolume = clamp01(o.sfxVolume, d.options.sfxVolume);
     if (typeof o.server === 'string') d.options.server = o.server.replace(/[^A-Za-z0-9:\/._\-]/g, '').slice(0, 200);
-    if (o.fpsCap === 30 || o.fpsCap === 60) d.options.fpsCap = o.fpsCap;
+    if (o.fpsCap === 30 || o.fpsCap === 60 || o.fpsCap === 120 || o.fpsCap === 0) d.options.fpsCap = o.fpsCap;
     ['muted', 'fullscreen', 'showFps', 'unlockAll'].forEach(function (k) { if (typeof o[k] === 'boolean') d.options[k] = o[k]; });
     d.progress.fullUnlocked = p.fullUnlocked === true;
     // Saves from version 1 used the old mission numbers, so their cleared list no longer matches.
