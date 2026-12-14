@@ -1,7 +1,8 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, shell, net } = require('electron');
 const path = require('path');
 const SF = require('./src/shared/savefile');
+const UPD = require('./src/shared/updates');
 
 if (process.env.TANKS_USERDATA) app.setPath('userData', process.env.TANKS_USERDATA);
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -44,6 +45,27 @@ ipcMain.on('save:load', (e) => { e.returnValue = SF.load(savePath()); });
 ipcMain.on('save:write', (e, data) => { try { SF.write(savePath(), data); } catch (err) { console.error('save failed', err); } });
 ipcMain.on('win:fullscreen', (e, on) => { if (win) win.setFullScreen(!!on); });
 ipcMain.on('app:quit', () => app.quit());
+
+// Update check: asks GitHub for the newest release number and compares it with this one.
+// It sends nothing about the player, only a plain request for a public page, and it never installs anything.
+// A game run from source (not packaged) has no real version number, so it skips the check
+// unless TANKS_FAKE_VERSION is set (used by the tests).
+ipcMain.handle('update:check', async () => {
+  const current = process.env.TANKS_FAKE_VERSION || (app.isPackaged ? app.getVersion() : '');
+  if (!UPD.parseVersion(current)) return { ok: false, why: 'dev' };
+  try {
+    // Electron's own network stack, so it follows the computer's proxy and certificate settings.
+    const res = await net.fetch('https://api.github.com/repos/Gecko2088735/Tanks/releases/latest', {
+      headers: { 'User-Agent': 'tanks-game', Accept: 'application/vnd.github+json' },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!res.ok) return { ok: false, why: 'http' };
+    const body = (await res.text()).slice(0, 400000);
+    return Object.assign(UPD.verdict(current, body), { current });
+  } catch (e) { return { ok: false, why: 'offline' }; }
+});
+// The page that opens is fixed in the code, never taken from the reply.
+ipcMain.on('update:open', () => { shell.openExternal(UPD.PAGE); });
 
 const gotLock = process.env.TANKS_NO_LOCK ? true : app.requestSingleInstanceLock();
 if (!gotLock) app.quit();

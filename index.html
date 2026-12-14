@@ -101,6 +101,11 @@
   #banner .t2 { font-size: 18px; color: #e0c288; }
   #toast { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); background: #1a1007; border-radius: 6px; padding: 8px 22px; font-size: 20px; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 11; }
   #toast.show { opacity: 1; }
+  #achToast { position: absolute; left: 50%; top: 20px; transform: translateX(-50%); background: #3a2a0c; border: 3px solid #e8b84a; border-radius: 8px; padding: 10px 26px; font-size: 22px; color: #ffe9a8; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 12; }
+  #achToast.show { opacity: 1; }
+  #b-update { position: absolute; top: 14px; right: 16px; display: none; font: 800 18px "Trebuchet MS", Verdana, sans-serif; color: #3a2a0c; background: #e8b84a; border: 0; border-bottom: 4px solid #8a6a1c; border-radius: 6px; padding: 8px 16px; cursor: pointer; }
+  #b-update.show { display: block; }
+  #b-update:hover { background: #f3c85e; }
   #menuHint { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; font-size: 16px; color: #e0c288; opacity: 0.85; }
   #ready { position: absolute; left: 0; right: 0; top: 380px; text-align: center; font-size: 74px; font-weight: 900; letter-spacing: 8px; color: #fff3d6; text-shadow: 0 5px 0 #6a4220; display: none; pointer-events: none; }
   #ready.show { display: block; }
@@ -115,6 +120,12 @@
   #coopMsg { min-height: 28px; font-size: 20px; margin: 6px 0; color: #f2dfb8; max-width: 620px; text-align: center; }
   #netNote { position: absolute; left: 0; right: 0; top: 58px; text-align: center; font: 800 22px "Trebuchet MS", Verdana, sans-serif; color: #ffd27a; text-shadow: 0 2px 0 #000; pointer-events: none; display: none; }
   #netNote.show { display: block; }
+  #tutBox { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); min-width: 520px; max-width: 760px; text-align: center; background: rgba(26,16,7,0.92); border: 3px solid #e8b84a; border-radius: 10px; padding: 10px 26px 12px; pointer-events: none; display: none; z-index: 9; }
+  #tutBox.show { display: block; }
+  #tutBox .tstep { font: 800 14px "Trebuchet MS", Verdana, sans-serif; letter-spacing: 3px; color: #e0c288; }
+  #tutBox .ttext { font: 800 26px "Trebuchet MS", Verdana, sans-serif; color: #fff3d6; margin-top: 2px; }
+  #tutBox .tsub { font: 700 16px "Trebuchet MS", Verdana, sans-serif; color: #cfae78; margin-top: 2px; }
+  #tutBox.ok { border-color: #6fd36f; }
   #netLeaveBox { position: absolute; left: 0; right: 0; top: 102px; text-align: center; display: none; z-index: 12; pointer-events: auto; }
 
   /* hold to confirm buttons */
@@ -133,6 +144,12 @@
   #statBox { width: 940px; padding: 16px 30px 14px; }
   #statGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; text-align: center; }
   .stat { background: #3a2819; border-radius: 6px; padding: 8px 4px; }
+  #achBox { display: none; }
+  #achGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: left; margin-bottom: 4px; }
+  .ach { background: #3a2819; border-radius: 6px; padding: 8px 12px; border-left: 6px solid #6b5a3f; opacity: 0.55; }
+  .ach.got { opacity: 1; border-left-color: #e8b84a; background: #4a3322; }
+  .ach b { display: block; font-size: 17px; color: #fff3d6; }
+  .ach span { font-size: 13px; color: #cfae78; }
   .stat b { display: block; font-size: 26px; color: #fff3d6; }
   .stat span { font-size: 13px; letter-spacing: 1px; color: #cfae78; }
   #statTypes { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; min-height: 56px; margin: 4px 0; }
@@ -184,6 +201,10 @@
   #mmSlots .slot { display: flex; align-items: stretch; gap: 4px; }
   #mmSlots .slot .abtn { font-size: 18px; padding: 10px 10px; }
   #mmSlots .slot .load { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  #mmImport { display: flex; gap: 8px; margin-bottom: 14px; }
+  #mmCode { flex: 1; font: 700 16px "Trebuchet MS", Verdana, sans-serif; padding: 8px 10px; border-radius: 5px; border: 2px solid #5a4528; background: #fff3d6; color: #3a2a12; }
+  #mmImport .abtn { font-size: 18px; padding: 8px 18px; }
+  #mmSlots .slot .code { padding: 10px 12px; font-size: 15px; }
   #mmSlots .slot .del { padding: 10px 14px; }
   #mmSlots .empty { font: 700 16px "Trebuchet MS", Verdana, sans-serif; color: #b79f78; border: 2px dashed #5a4528; border-radius: 5px; padding: 12px; text-align: center; }
   #edSide { width: 240px; text-align: left; }
@@ -224,12 +245,14 @@
       <div class="byline">BY SWIFTNESS</div>
       <div class="panel" style="padding:22px 30px 18px">
         <button class="btn" id="b-play">Play Levels</button>
+        <button class="btn alt" id="b-tutorial">Tutorial</button>
         <button class="btn alt" id="b-coop">Online</button>
         <button class="btn alt" id="b-options">Options</button>
         <button class="btn alt" id="b-stats">Statistics</button>
         <button class="btn alt hold" id="b-quit"><span class="fill"></span><span class="lab">Quit</span></button>
         <button class="btn ghost" id="b-admin-menu">ADMIN</button>
       </div>
+      <button id="b-update" title="Open the download page"></button>
       <div id="menuHint">WASD or arrows to move  |  Mouse to aim  |  Click to fire  |  B to drop a mine  |  P or Esc to pause  |  M to mute</div>
     </div>
 
@@ -257,12 +280,15 @@
     <div class="screen" id="s-stats">
       <div class="panel" id="statBox">
         <h2 style="font-size:34px;margin-bottom:6px">STATISTICS</h2>
-        <div class="seg" id="stTabs"><button data-v="solo">Solo</button><button data-v="multi">Multiplayer</button></div>
+        <div class="seg" id="stTabs"><button data-v="solo">Solo</button><button data-v="multi">Multiplayer</button><button data-v="ach">Achievements</button></div>
+        <div id="statNormal">
         <div id="statGrid"></div>
         <div class="sub" style="font-size:15px;letter-spacing:3px;margin-top:4px">TANKS DESTROYED BY TYPE</div>
         <div id="statTypes"></div>
         <div class="sub" style="font-size:15px;letter-spacing:3px;margin:6px 0 2px">RECENT GAMES</div>
         <div id="statHist"></div>
+        </div>
+        <div id="achBox"><div class="sub" id="achCount" style="font-size:18px;letter-spacing:3px;margin:10px 0 6px"></div><div id="achGrid"></div></div>
         <button class="btn alt small" id="b-st-back" style="margin-top:10px">Back</button>
       </div>
     </div>
@@ -354,6 +380,7 @@
       <div class="panel" id="mmBox">
         <h2 id="mmTitle">MY MAPS</h2>
         <div id="mmSlots"></div>
+        <div id="mmImport"><input id="mmCode" type="text" placeholder="Paste a map code here" autocomplete="off" spellcheck="false"><button class="abtn" id="b-mm-import">Import</button></div>
         <div class="row"><button class="btn small" id="b-mm-blank">Blank Map</button><button class="btn alt small" id="b-mm-back">Back</button></div>
       </div>
     </div>
@@ -382,6 +409,7 @@
 
     <div id="netLeaveBox"><button class="btn alt small" id="b-net-leave">Leave Game</button></div>
     <div id="netNote">Waiting for the other player...</div>
+    <div id="tutBox"><div class="tstep"></div><div class="ttext"></div><div class="tsub"></div></div>
 
     <div class="screen" id="s-options">
       <div class="panel" style="padding:26px 46px">
@@ -391,7 +419,9 @@
         <div class="opt"><span>Fullscreen</span><input type="checkbox" id="o-full"></div>
         <div class="opt"><span>Frame rate</span><div class="seg" id="o-cap"><button data-v="30">30</button><button data-v="60">60</button><button data-v="120">120</button><button data-v="0">Max</button></div></div>
         <div class="opt"><span>Show FPS</span><input type="checkbox" id="o-fps"></div>
-        <button class="btn alt" id="b-options-back" style="margin-top:20px">Back</button>
+        <div class="opt"><span>Updates</span><button class="abtn" id="b-upd-check">Check for updates</button></div>
+        <div id="updMsg" class="sub" style="font-size:16px;min-height:22px;margin-top:4px"></div>
+        <button class="btn alt" id="b-options-back" style="margin-top:12px">Back</button>
       </div>
     </div>
 
@@ -506,6 +536,7 @@
 
     <div id="banner"><canvas id="bannerMedal" width="90" height="90"></canvas><div><div class="t1" id="bannerT1">BRONZE MEDAL</div><div class="t2" id="bannerT2">20 tanks destroyed</div></div></div>
     <div id="toast"></div>
+    <div id="achToast"></div>
   </div>
 </div>
 <script src="src/shared/config.js"></script>
@@ -518,10 +549,12 @@
 <script src="src/shared/campaign.js"></script>
 <script src="src/shared/party.js"></script>
 <script src="src/shared/stats.js"></script>
+<script src="src/shared/achievements.js"></script>
 <script src="src/shared/save.js"></script>
 <script src="src/shared/lockstep.js"></script>
 <script src="src/shared/duelmaps.js"></script>
 <script src="src/shared/duel.js"></script>
+<script src="src/shared/mapcode.js"></script>
 <script src="src/renderer/art.js"></script>
 <script src="src/renderer/render.js"></script>
 <script src="src/renderer/audio.js"></script>

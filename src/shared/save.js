@@ -8,6 +8,7 @@
   var CAMP = isNode ? require('./campaign') : TK.campaign;
   var STATS = isNode ? require('./stats') : TK.stats;
   var PARTY = isNode ? require('./party') : TK.party;
+  var ACH = isNode ? require('./achievements') : TK.achievements;
   // duel.js loads after this file in the page, so look it up only when it is needed
   function duelApi() { return isNode ? require('./duel') : TK.duel; }
   var MAX_MAPS = 8;
@@ -18,6 +19,7 @@
       options: { musicVolume: 0.6, sfxVolume: 0.8, muted: false, fullscreen: true, showFps: false, fpsCap: 60, unlockAll: false, server: '' },
       progress: { fullUnlocked: false, cleared: [], bestMedal: 0, bestTanks: 0, totalTanks: 0, campaignsWon: 0 },
       profile: { name: '', avatar: { k: 'tank', id: 'player' } },   // shown to other players, kept for good
+      achievements: {}, flags: {},                  // unlocked achievements (id to time) and yes or no markers
       maps: [],                                     // maps made in the map editor, up to MAX_MAPS
       stats: STATS.defaultStats()
     };
@@ -47,6 +49,7 @@
     var pr = raw.profile || {};
     d.profile = { name: typeof pr.name === 'string' ? PARTY.cleanName(pr.name, '') : '', avatar: PARTY.cleanAvatar(pr.avatar) };
     d.stats = STATS.sanitize(raw.stats);
+    var af = ACH.sanitize(raw.achievements, raw.flags); d.achievements = af.achievements; d.flags = af.flags;
     if (Array.isArray(raw.maps)) {
       raw.maps.forEach(function (m) {
         if (!m || typeof m !== 'object' || d.maps.length >= MAX_MAPS) return;

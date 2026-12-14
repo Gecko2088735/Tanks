@@ -20,6 +20,9 @@ jobs:
           cache: npm
       - name: Install
         run: npm ci
+      - name: Stamp the build number so the game can tell when a newer one exists
+        shell: bash
+        run: npm version 1.0.${{ github.run_number }} --no-git-tag-version --allow-same-version
       - name: Run the automated tests
         run: npm test
       - name: Build the installer and the portable exe
@@ -42,6 +45,9 @@ jobs:
           cache: npm
       - name: Install
         run: npm ci
+      - name: Stamp the build number so the game can tell when a newer one exists
+        shell: bash
+        run: npm version 1.0.${{ github.run_number }} --no-git-tag-version --allow-same-version
       - name: Run the automated tests
         run: npm test
       - name: Build the Mac dmg files

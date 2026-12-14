@@ -48,3 +48,30 @@ test('the save file keeps the profile and the statistics', () => {
   assert.strictEqual(d.profile.name, ''); assert.deepStrictEqual(d.profile.avatar, { k: 'tank', id: 'player' });
   assert.strictEqual(SAVE.sanitize(null).profile.name, '');
 });
+
+test('achievements: unlock from stats and flags, never twice, and survive a save round trip', () => {
+  const A = require('../src/shared/achievements');
+  const S = require('../src/shared/save');
+  const save = S.sanitize(null);
+  assert.deepStrictEqual(save.achievements, {});
+  assert.strictEqual(A.evaluate(save, 5).length, 0);
+  save.stats.solo.kills = 1;
+  assert.deepStrictEqual(A.evaluate(save, 10).map((a) => a.id), ['firstBlood']);
+  assert.strictEqual(A.evaluate(save, 11).length, 0, 'not unlocked a second time');
+  save.stats.solo.kills = 100;
+  assert.deepStrictEqual(A.evaluate(save, 12).map((a) => a.id), ['hunter']);
+  A.setFlag(save, 'mapSaved'); A.setFlag(save, 'nonsense');
+  assert.ok(!('nonsense' in save.flags));
+  assert.ok(A.evaluate(save, 13).some((a) => a.id === 'mapMaker'));
+  const CONFIG = require('../src/shared/config');
+  CONFIG.enemyOrder.forEach((t) => { save.stats.multi.byType[t] = 1; });
+  assert.ok(A.evaluate(save, 14).some((a) => a.id === 'collector'));
+  const again = S.sanitize(JSON.parse(JSON.stringify(save)));
+  assert.strictEqual(again.achievements.firstBlood, 10);
+  assert.strictEqual(A.count(again), A.count(save));
+  // junk in a save file is dropped
+  const junk = S.sanitize({ achievements: { firstBlood: 'x', fake: 5, hunter: 3 }, flags: { shared: true, other: true } });
+  assert.deepStrictEqual(Object.keys(junk.achievements), ['hunter']);
+  assert.deepStrictEqual(Object.keys(junk.flags), ['shared']);
+  assert.strictEqual(A.LIST.length, new Set(A.LIST.map((a) => a.id)).size, 'ids are unique');
+});

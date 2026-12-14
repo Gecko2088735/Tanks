@@ -2,7 +2,7 @@
    The simulation itself lives in src/shared and knows nothing about this file. */
 (function () {
   'use strict';
-  var TK = window.TK, LS = TK.lockstep, NET = TK.net, CONFIG = TK.config, LEVELS = TK.levels, SIM = TK.sim, CAMP = TK.campaign, SAVE = TK.save, DUEL = TK.duel, PARTY = TK.party, STATS = TK.stats, ART = TK.art, AUD = TK.audio, GEOM = TK.geom;
+  var TK = window.TK, LS = TK.lockstep, NET = TK.net, CONFIG = TK.config, LEVELS = TK.levels, SIM = TK.sim, CAMP = TK.campaign, SAVE = TK.save, DUEL = TK.duel, MC = TK.mapcode, ACH = TK.achievements, PARTY = TK.party, STATS = TK.stats, ART = TK.art, AUD = TK.audio, GEOM = TK.geom;
   var W = TK.Renderer.W, H = TK.Renderer.H, T = CONFIG.tilePx, HUD = CONFIG.hudPx;
   var api = window.tanksAPI || { loadSave: function () { return null; }, writeSave: function () {}, setFullscreen: function () {}, quit: function () { window.close(); } };
   function $(id) { return document.getElementById(id); }
@@ -151,13 +151,37 @@
   function goMenu() {
     if (coop) coopClose();
     duel = null; clearTimeout(duelTimer);
+    if (run && run.tutorial) { cheats.god = cheats.freezeAI = cheats.rapid = false; cheats.speed = 1; }
+    tut = null; $('tutBox').classList.remove('show');
     run = null; sim = null; paused = false; clearTimeout(introTimer); clearTimeout(failTimer); $('banner').classList.remove('show');
     ensureMenuScene(); updateMenu(); show('menu'); AUD.setLayers({}); AUD.startMusic('menu');
   }
   function updateMenu() { paintChip(); }
   $('b-play').onclick = function () { AUD.play('click'); startCampaign(); };
+  $('b-tutorial').onclick = function () { AUD.play('click'); startTutorial(); };
   $('b-options').onclick = function () { AUD.play('click'); loadOptionsUi(); show('options'); };
   $('b-options-back').onclick = function () { AUD.play('back'); goMenu(); };
+
+  /* ---------- update check ---------- */
+  // Asks GitHub whether a newer release exists. The game never installs anything itself: the button
+  // opens the download page. If there is no internet, or this is a developer copy, it stays quiet.
+  function showUpdate(r, fromButton) {
+    var b = $('b-update'), m = $('updMsg');
+    if (r && r.ok && r.newer) {
+      b.textContent = 'New version ' + r.latest + ' is ready. Download'; b.classList.add('show');
+      if (fromButton) m.textContent = 'Version ' + r.latest + ' is out. You have ' + r.current + '. Use the gold button on the main menu.';
+    } else if (r && r.ok) {
+      b.classList.remove('show'); if (fromButton) m.textContent = 'You have the newest version (' + r.current + ').';
+    } else if (fromButton) {
+      m.textContent = r && r.why === 'dev' ? 'This copy runs from source, so there is no version to check.' : 'Could not reach GitHub. Check your internet and try again.';
+    }
+  }
+  function checkUpdate(fromButton) {
+    try { api.checkUpdate().then(function (r) { showUpdate(r, fromButton); }, function () { showUpdate(null, fromButton); }); } catch (e) { showUpdate(null, fromButton); }
+  }
+  $('b-update').onclick = function () { AUD.play('click'); try { api.openUpdatePage(); } catch (e) { /* ignore */ } };
+  $('b-upd-check').onclick = function () { AUD.play('click'); $('updMsg').textContent = 'Checking...'; checkUpdate(true); };
+  setTimeout(function () { checkUpdate(false); }, 4000);
   $('b-levels-back').onclick = function () { AUD.play('back'); showAdminPanel(); };
 
   // Level select
@@ -216,7 +240,68 @@
     run.startMission = n;
     beginMission();
   }
-  function beginMission() {
+  /* ---------- tutorial ---------- */
+  // A guided practice round on mission 1. The player cannot die, and the lone tank comes back if it is
+  // destroyed before the lesson is over. Nothing from the tutorial counts in the statistics.
+  var tut = null;
+  var TUT = [
+    { text: 'Move with W A S D or the arrow keys', sub: 'Drive around the arena for a moment.' },
+    { text: 'Aim with the mouse', sub: 'Your cannon follows the mouse pointer.' },
+    { text: 'Click to fire', sub: 'Shots bounce off walls once. Try a bank shot.' },
+    { text: 'Press B to drop a mine', sub: 'A mine blows up tanks and oak blocks after a short wait. Stay clear of it.' },
+    { text: 'Destroy the enemy tank', sub: 'It shoots back, but you cannot lose in the tutorial.' }
+  ];
+  function startTutorial() {
+    AUD.resume();
+    run = CAMP.newRun({ mode: 'practice', startMission: 1, seed: newSeed() });
+    run.startMission = 1; run.tutorial = true;
+    tut = { step: 0, moveTicks: 0, lastAim: null, aimTotal: 0, hold: 0 };
+    cheats.god = true; cheats.freezeAI = true; cheats.rapid = false; cheats.speed = 1;
+    beginMission(false);
+  }
+  function paintTut() {
+    var b = $('tutBox');
+    if (!tut || screen !== 'play') { b.classList.remove('show'); return; }
+    var s = TUT[Math.min(tut.step, TUT.length - 1)];
+    b.querySelector('.tstep').textContent = 'TUTORIAL  STEP ' + (tut.step + 1) + ' OF ' + TUT.length;
+    b.querySelector('.ttext').textContent = s.text; b.querySelector('.tsub').textContent = s.sub;
+    b.classList.add('show'); b.classList.toggle('ok', tut.hold > 0);
+  }
+  function tutNext() {
+    tut.step++; tut.hold = 40; AUD.play('click');
+    if (tut.step === TUT.length - 1) cheats.freezeAI = false;   // the last lesson: the enemy fights back
+    paintTut();
+  }
+  // Watches what the player does. Called once per tick with the command that was used.
+  function tutorialTick(cmd) {
+    if (!tut) return;
+    if (tut.hold > 0) { tut.hold--; if (tut.hold === 0) paintTut(); }
+    var ev = sim.events, i;
+    if (tut.step === 0) { if (cmd.moveX || cmd.moveY) tut.moveTicks++; if (tut.moveTicks >= 40) tutNext(); }
+    else if (tut.step === 1) {
+      if (tut.lastAim !== null) { var d = Math.abs(cmd.aimAngle - tut.lastAim); tut.aimTotal += d > Math.PI ? 2 * Math.PI - d : d; }
+      tut.lastAim = cmd.aimAngle; if (tut.aimTotal > 1.5) tutNext();
+    }
+    else if (tut.step === 2) { for (i = 0; i < ev.length; i++) if (ev[i].type === 'shot' && ev[i].slot === 0) { tutNext(); break; } }
+    else if (tut.step === 3) { for (i = 0; i < ev.length; i++) if (ev[i].type === 'mineLaid' && ev[i].slot === 0) { tutNext(); break; } }
+  }
+  // The round ended. Returns true when the tutorial dealt with it.
+  function tutorialEnded() {
+    if (!run || !run.tutorial) return false;
+    applied = true;
+    if (tut && tut.step >= TUT.length - 1 && sim.result === 'cleared') {
+      ACH.setFlag(save, 'tutorial'); persist(); checkAch();
+      $('tutBox').classList.remove('show');
+      AUD.play('missionClear');
+      toast('Tutorial complete. Good luck out there!', 3200);
+      goMenu(); return true;
+    }
+    // the lone tank was destroyed early: bring it back and carry on with the lesson
+    toast('The tank is back. Carry on with the lesson.', 1800);
+    failTimer = setTimeout(function () { beginMission(true); }, 500);
+    return true;
+  }
+  function beginMission(quick) {
     clearTimeout(failTimer); $('banner').classList.remove('show');
     paused = false;
     sim = CAMP.startMissionState(run);
@@ -227,7 +312,7 @@
     var mt = CAMP.missionOf(run).title; hudLabel = 'Mission ' + run.missionNo + (mt ? ': ' + mt : '');
     var remaining = sim.tanks.filter(function (t) { return t.team === 'enemy'; });
     var cnt = {}; remaining.forEach(function (t) { cnt[t.type] = (cnt[t.type] || 0) + 1; });
-    $('introMode').textContent = inNet() ? (coop.game && coop.game.kind === 'coopPick' ? 'CO-OP PICK TANKS' : 'CO-OP LEVELS') : run.mode === 'campaign' ? 'LEVELS' : 'PRACTICE';
+    $('introMode').textContent = inNet() ? (coop.game && coop.game.kind === 'coopPick' ? 'CO-OP PICK TANKS' : 'CO-OP LEVELS') : run.tutorial ? 'TUTORIAL' : run.mode === 'campaign' ? 'LEVELS' : 'PRACTICE';
     $('introTitle').textContent = 'Mission ' + run.missionNo;
     $('introName').textContent = CAMP.missionOf(run).title || '';
     $('introCount').textContent = 'Enemy tanks: ' + remaining.length;
@@ -240,7 +325,7 @@
     $('introLives').textContent = 'Lives: ' + run.lives + (run.killedSpawns.length ? '   |   ' + run.killedSpawns.length + ' already destroyed' : '');
     fireHeld = fireLatch = mineLatch = false;
     show('intro'); AUD.play('intro'); AUD.setLayers({}); AUD.startMusic('menu');
-    clearTimeout(introTimer); introTimer = setTimeout(startPlay, 2400);
+    clearTimeout(introTimer); introTimer = setTimeout(startPlay, quick === true ? 80 : 2400);
   }
   function startPlay() {
     if (screen !== 'intro') return;
@@ -252,7 +337,7 @@
     }
     setNote(null);
     show(null); screen = 'play'; document.body.classList.add('playing');
-    acc = 0; AUD.startMusic('play');
+    acc = 0; AUD.startMusic('play'); paintTut();
   }
 
   /* ---------- pause ---------- */
@@ -266,10 +351,12 @@
       $('b-dp-party').style.display = net ? '' : 'none';
     }
     else if (screen === 'pause') { paused = false; show(null); screen = 'play'; document.body.classList.add('playing'); }
+    paintTut();
   }
   $('b-resume').onclick = function () { AUD.play('click'); togglePause(); };
   $('b-restart').onclick = function () {
     AUD.play('click');
+    if (run && run.tutorial) { startTutorial(); return; }
     if (run && run.mode === 'practice') startPractice(run.startMission || 1); else startCampaign();
   };
   $('b-admin-pause').onclick = function () { AUD.play('click'); openAdmin('pause'); };
@@ -288,11 +375,12 @@
   }
 
   function endAttempt() {
+    if (tutorialEnded()) return;
     var summary = CAMP.finishAttempt(run, sim);
     applied = true;
     SAVE.recordAttempt(save, run, summary);
     if (!run.cheated) { if (inNet()) STATS.recordCoop(save.stats, run, summary, coop.roster.length, Date.now()); else STATS.recordSolo(save.stats, run, summary, Date.now()); }
-    flushStatTime(); persist();
+    flushStatTime(); persist(); checkAch();
     document.body.classList.remove('playing');
     if (summary.result === 'cleared') {
       AUD.play('missionClear');
@@ -313,9 +401,9 @@
       var mc = $('clearMedal'); mc.innerHTML = '';
       if (summary.completed) medalRow(mc, run.medal);
       var canNext = !summary.completed && (run.mode === 'campaign' || SAVE.isUnlocked(save, run.missionNo));
-      $('b-next').style.display = canNext && (!inNet() || isOwner()) ? 'block' : 'none';
+      $('b-next').style.display = canNext && (!inNet() || canChoose()) ? 'block' : 'none';
       $('b-clear-menu').textContent = inNet() ? 'Back to Party' : 'Main Menu';
-      if (inNet() && !isOwner() && canNext) $('clearLines').innerHTML += '<br><span class="good">Waiting for the host to start the next mission...</span>';
+      if (inNet() && !canChoose() && canNext) $('clearLines').innerHTML += '<br><span class="good">Waiting for the host or a co-host to start the next mission...</span>';
       show('clear');
     } else if (summary.gameOver) {
       AUD.play('gameOver'); AUD.setLayers({});
@@ -338,6 +426,7 @@
   /* ---------- admin panel (home screen and pause screen only, PIN protected) ---------- */
   function cheatText() {
     var a = [], c = inNet() && sim && sim.cheats ? sim.cheats : cheats;
+    if (run && run.tutorial) return '';
     if (c.god) a.push('god'); if (c.rapid) a.push('rapid'); if (c.freezeAI) a.push('frozen enemies');
     if (c.speed !== 1) a.push(c.speed + 'x speed'); if (run && run.cheated && !a.length) a.push('edited run');
     return a.join(', ');
@@ -497,7 +586,7 @@
     SIM.step(sim, { 0: cmd });
     renderer.fx(sim.events, sim);
     playEvents(sim.events);
-    STATS.addEvents(save.stats.solo, sim.events, 0);
+    if (run && run.tutorial) tutorialTick(cmd); else STATS.addEvents(save.stats.solo, sim.events, 0);
     if (++layerCheck % 10 === 0) AUD.setLayers(aliveTypes());
     // Only once per attempt. Without this guard a single death was counted on every tick of the restart delay.
     if (sim.done && screen === 'play' && !applied) endAttempt();
@@ -566,7 +655,30 @@
   var stTab = 'solo';
   function statTile(label, value) { var d = document.createElement('div'); d.className = 'stat'; d.innerHTML = '<b></b><span></span>'; d.firstChild.textContent = value; d.lastChild.textContent = label; return d; }
   function ratio(a, b) { return b > 0 ? (a / b).toFixed(2) : (a > 0 ? String(a) : '0'); }
+  // Unlocks anything newly earned and says so. Called after games end, maps are saved and so on.
+  function checkAch() {
+    var fresh = ACH.evaluate(save, Date.now());
+    if (!fresh.length) return;
+    persist();
+    var t = $('achToast'); t.textContent = '\u2605 Achievement unlocked: ' + fresh.map(function (a) { return a.name; }).join(', '); t.classList.add('show');
+    clearTimeout(checkAch.h); checkAch.h = setTimeout(function () { t.classList.remove('show'); }, 3800);
+    try { AUD.play('missionClear'); } catch (e) { /* ignore */ }
+  }
+  function renderAch() {
+    $('achCount').textContent = ACH.count(save) + ' OF ' + ACH.LIST.length + ' UNLOCKED';
+    var grid = $('achGrid'); grid.innerHTML = '';
+    ACH.LIST.forEach(function (a) {
+      var d = document.createElement('div'), got = save.achievements[a.id] !== undefined;
+      d.className = 'ach' + (got ? ' got' : '');
+      var b = document.createElement('b'); b.textContent = (got ? '\u2605 ' : '') + a.name;
+      var sp = document.createElement('span'); sp.textContent = a.desc;
+      d.appendChild(b); d.appendChild(sp); grid.appendChild(d);
+    });
+  }
   function renderStats() {
+    $('statNormal').style.display = stTab === 'ach' ? 'none' : '';
+    $('achBox').style.display = stTab === 'ach' ? 'block' : 'none';
+    if (stTab === 'ach') { renderAch(); Array.prototype.forEach.call($('stTabs').children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === stTab); }); return; }
     var S = save.stats, g = S[stTab], tiles = [];
     if (stTab === 'solo') {
       tiles = [['Runs finished', g.runs], ['Missions cleared', g.missionsCleared], ['Best mission', g.bestMission], ['Tanks destroyed', g.kills],
@@ -594,7 +706,7 @@
     list.slice(0, 12).forEach(function (x) { var d = document.createElement('div'); d.textContent = x.text; h.appendChild(d); });
     Array.prototype.forEach.call($('stTabs').children, function (b) { b.classList.toggle('on', b.getAttribute('data-v') === stTab); });
   }
-  function openStats() { renderStats(); show('stats'); }
+  function openStats() { checkAch(); renderStats(); show('stats'); }
   Array.prototype.forEach.call($('stTabs').children, function (b) { b.onclick = function () { AUD.play('click'); stTab = b.getAttribute('data-v'); renderStats(); }; });
   $('b-stats').onclick = function () { AUD.play('click'); openStats(); };
   $('b-st-back').onclick = function () { AUD.play('back'); goMenu(); };
@@ -732,7 +844,8 @@
     } else if (!inNet()) {
       return;
     } else if (d.t === 'next') {
-      if (from === ownerSeat && run) beginMission();
+      // the host and any co-host can send everybody to the next mission
+      if (run && (from === ownerSeat || PARTY.canChooseGame(coop.party, from))) beginMission();
     } else if (d.t === 'ready') {
       var s = coop.roster.indexOf(from);
       if (s >= 0 && Number.isInteger(d.a)) { (coop.peerReady[d.a] = coop.peerReady[d.a] || {})[s] = true; coopTryGo(); }
@@ -1084,8 +1197,16 @@
       if (!m) { d.className = 'empty'; d.textContent = 'Empty'; box.appendChild(d); continue; }
       d.className = 'slot';
       var ld = document.createElement('button'); ld.className = 'abtn load'; ld.textContent = m.name; ld.title = 'Load ' + m.name;
+      var cd = document.createElement('button'); cd.className = 'abtn code'; cd.textContent = 'Code'; cd.title = 'Copy the code for ' + m.name + ' to share it';
       var dl = document.createElement('button'); dl.className = 'abtn red del'; dl.textContent = 'X'; dl.title = 'Delete ' + m.name;
       (function (idx) {
+        cd.onclick = function () {
+          var code = MC.encode(save.maps[idx].layout); if (!code) return;
+          AUD.play('click'); $('mmCode').value = code;
+          ACH.setFlag(save, 'shared'); persist(); checkAch();
+          var done = function (ok) { toast(ok ? 'Code copied. Send it to a friend.' : 'Code is in the box. Copy it from there.', 2200); if (!ok) { $('mmCode').focus(); $('mmCode').select(); } };
+          try { navigator.clipboard.writeText(code).then(function () { done(true); }, function () { done(false); }); } catch (e) { done(false); }
+        };
         ld.onclick = function () {
           AUD.play('click'); var mm = save.maps[idx];
           ed.rows = mm.layout.rows.map(function (r) { return r.split(''); }); ed.a = mm.layout.a.slice(); ed.b = mm.layout.b.slice();
@@ -1098,17 +1219,25 @@
           AUD.play('back'); SAVE.deleteMap(save, idx); persist(); paintSavedMaps(); toast('Deleted ' + nm);
         };
       })(i);
-      d.appendChild(ld); d.appendChild(dl); box.appendChild(d);
+      d.appendChild(ld); d.appendChild(cd); d.appendChild(dl); box.appendChild(d);
     }
   }
   $('b-ed-save').onclick = function () {
     var r = SAVE.saveMap(save, $('edName').value, edLayoutNow());
     if (r === 'full') { AUD.play('back'); toast('You can save up to ' + SAVE.MAX_MAPS + ' maps. Delete one first.'); return; }
     if (r === 'bad') { AUD.play('back'); toast('That map cannot be saved.'); return; }
-    AUD.play('click'); persist();
+    AUD.play('click'); ACH.setFlag(save, 'mapSaved'); if (save.maps.length >= SAVE.MAX_MAPS) ACH.setFlag(save, 'mapsFull'); persist(); checkAch();
     toast(r === 'replaced' ? 'Map replaced' : 'Map saved');
   };
   $('b-ed-load').onclick = function () { AUD.play('click'); paintSavedMaps(); show('mymaps'); };
+  $('b-mm-import').onclick = function () {
+    var lay = MC.decode($('mmCode').value);
+    if (!lay) { AUD.play('back'); toast('That is not a good map code. Check that you copied all of it.', 2400); return; }
+    AUD.play('click');
+    ed.rows = lay.rows.map(function (r) { return r.split(''); }); ed.a = lay.a.slice(); ed.b = lay.b.slice(); ed.units = lay.units.map(function (u) { return u.slice(); });
+    $('edName').value = ''; $('mmCode').value = ''; paintEdTools(); drawEditor(); show('editor');
+    toast('Map imported. Press Save Map to keep it.', 2400);
+  };
   $('b-mm-blank').onclick = function () { AUD.play('click'); edBlank(); $('edName').value = ''; paintEdTools(); drawEditor(); show('editor'); };
   $('b-mm-back').onclick = function () { AUD.play('back'); show('editor'); };
   $('b-ed-cancel').onclick = function () { AUD.play('back'); refreshMapScreen(); show('dmap'); };
@@ -1233,7 +1362,7 @@
       STATS.recordDuelMatch(st, mw < 0 ? 'draw' : mw === mt ? 'win' : 'loss', coop.roster.length,
         (team ? 'Team battle (' + coop.roster.length + ' players): ' : '1v1: ') + (mw < 0 ? 'draw ' : mw === mt ? 'won ' : 'lost ') + M.wins[mt] + ' to ' + M.wins[1 - mt], Date.now());
     }
-    flushStatTime(); persist();
+    flushStatTime(); persist(); checkAch();
     show('dscore');
     if (!over) { duelTimer = setTimeout(function () { if (duel && screen === 'dscore') duelNextStage(); }, 2600); }
   }
@@ -1304,7 +1433,7 @@
   // while the window is hidden or minimized, and the other players never have to wait for us.
   function advance(now) {
     var dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
-    if (screen === 'play' && !paused) statSec += dt;
+    if (screen === 'play' && !paused && !(run && run.tutorial)) statSec += dt;
     if (statSec > 20) flushStatTime();
     if (coop && coop.inRound && !coop.go && screen === 'intro' && coop.meReady) {
       // everyone else is still loading, or has left: say so after a moment and offer the way out
@@ -1412,11 +1541,11 @@
   // Debug hooks used by the automated screenshot tool and tests.
   window.__tanksDebug = {
     screen: function () { return screen; },
-    startPractice: startPractice, startCampaign: startCampaign, openLevels: openLevels, openOptions: function () { loadOptionsUi(); show('options'); },
+    startTutorial: function () { startTutorial(); }, tut: function () { return tut; }, startPractice: startPractice, startCampaign: startCampaign, openLevels: openLevels, openOptions: function () { loadOptionsUi(); show('options'); },
     skipIntro: startPlay, togglePause: togglePause, goMenu: goMenu,
     openDuelSetup: function (m) { openDuelSetup(m); },
     openEditor: function () { if (!dsetup) dsetup = { cfg: {}, layout: null, useLayout: false, page: 0 }; openEditor(); },
-    advance: function (n, cmd) { for (var i = 0; i < n && !sim.done; i++) stepWith(cmd || { moveX: 0, moveY: 0, aimAngle: 0, fire: false, mine: false }); },
+    advance: function (n, cmd) { for (var i = 0; i < n && sim && !sim.done; i++) stepWith(cmd || { moveX: 0, moveY: 0, aimAngle: 0, fire: false, mine: false }); },
     sim: function () { return sim; }, run: function () { return run; },
     setSave: function (s) { save = SAVE.sanitize(s); updateMenu(); },
     openAdmin: openAdmin, tryPin: function (v) { $('pinInput').value = v; submitPin(); }, adminOK: function () { return adminOK; },

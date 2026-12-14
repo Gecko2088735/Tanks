@@ -56,7 +56,7 @@ app.whenReady().then(async () => { try {
   check((await ex(A, 'document.getElementById("b-profile").offsetWidth > 0')) === true, 'a small profile chip is on the menu');
   await ex(A, 'document.getElementById("b-stats").click()');
   check(await screenIs(A, 'stats', 2000), 'Statistics opens');
-  check((await ex(A, 'document.querySelectorAll("#stTabs button").length')) === 2, 'Statistics has Solo and Multiplayer');
+  check((await ex(A, 'Array.prototype.map.call(document.querySelectorAll("#stTabs button"), function(b){return b.textContent}).join()')) === 'Solo,Multiplayer,Achievements', 'Statistics has Solo, Multiplayer and Achievements');
   await shot(A, 'p01-stats');
   await ex(A, '__tanksDebug.goMenu()');
 
@@ -177,7 +177,15 @@ app.whenReady().then(async () => { try {
   check(await waitFor(A, '__tanksDebug.screen() === "clear"', 30000), 'destroy all enemies clears the mission for everybody');
   await shot(A, 'p10-clear-online');
   check((await ex(A, 'document.getElementById("b-clear-menu").textContent')) === 'Back to Party', 'the end screen leads back to the party');
-  check((await ex(B, 'document.getElementById("b-next").style.display')) === 'none', 'only the owner gets Next Mission');
+  const nextShown = async (w) => (await ex(w, 'document.getElementById("b-next").style.display')) !== 'none';
+  const plain = [0, 1, 2, 3].filter((i) => i !== 0 && W[i] !== cw);
+  check(await nextShown(A), 'the host gets Next Mission');
+  check(await nextShown(cw), 'a co-host gets Next Mission too');
+  for (const i of plain) check(!(await nextShown(W[i])), 'a normal player does not get Next Mission');
+  await ex(cw, 'document.getElementById("b-next").click()');
+  for (const w of W) check(await waitFor(w, '__tanksDebug.screen() === "play" && __tanksDebug.coopInfo().go && __tanksDebug.run().missionNo === 2', 15000), 'the co-host sent everybody to mission 2');
+  await ex(D, 'document.getElementById("a-killall").click()');
+  check(await waitFor(A, '__tanksDebug.screen() === "clear"', 30000), 'mission 2 can be cleared too');
   } else console.log('note: the mission was already cleared by shooting');
   // one player goes back to the party: everybody follows
   await ex(C, 'document.getElementById("b-clear-menu").click()');

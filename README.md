@@ -65,3 +65,10 @@ are shared with everybody) and the map screen, where it raises the limits for ro
 
 ## Statistics
 The Statistics button on the main menu shows Solo and Multiplayer numbers and your recent games.
+
+## Tutorial, achievements, map codes and updates
+- Tutorial: the main menu has a Tutorial button. It walks you through moving, aiming, shooting and mines on a round where you cannot lose. Nothing from it counts in your statistics.
+- Achievements: 17 of them, shown on the Statistics screen under the Achievements tab. A gold message appears when you unlock one.
+- Map codes: on the My Maps screen press Code next to a saved map to copy its code. A friend pastes it into the box on their My Maps screen and presses Import.
+- Updates: the game asks GitHub for the newest release when it starts, and Options has a Check for updates button. If a newer version exists a gold button appears on the main menu that opens the download page. The game never installs anything by itself.
+- In co-op the host and any co-host can press Next Mission to send everybody to the next level.
